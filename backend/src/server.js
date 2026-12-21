@@ -38,7 +38,19 @@ const app = express();
 // MIDDLEWARE
 // =====================================
 
-app.use(cors());
+// In production set CORS_ORIGIN to the store's address(es), comma
+// separated, e.g. https://godavari-foods.vercel.app
+// When it is not set (local development) every origin is allowed.
+const allowedOrigins = (process.env.CORS_ORIGIN || "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: allowedOrigins.length ? allowedOrigins : true,
+  })
+);
 
 app.use(
   express.json({
@@ -79,6 +91,12 @@ app.use("/api/admin", adminRoutes);
 // =====================================
 // HOME ROUTE
 // =====================================
+
+// Used by the host's health check and the uptime pinger that keeps
+// the free server awake. Does not touch the database.
+app.get("/api/health", (req, res) => {
+  res.json({ status: "ok" });
+});
 
 app.get("/", (req, res) => {
   res.json({

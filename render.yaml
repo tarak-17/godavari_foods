@@ -1,0 +1,36 @@
+# Render Blueprint: free backend web service.
+# Render dashboard -> New -> Blueprint -> pick this repo.
+# Secrets marked sync: false are asked for when the Blueprint is created.
+services:
+  - type: web
+    name: godavari-foods-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        generateValue: true
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: UNPAID_ORDER_TIMEOUT_MINUTES
+        value: "30"
+      - key: CORS_ORIGIN
+        sync: false
