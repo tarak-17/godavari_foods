@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import {
   FiShoppingBag,
@@ -8,6 +8,7 @@ import {
   FiCalendar,
   FiEye,
   FiRefreshCw,
+  FiAlertTriangle,
 } from "react-icons/fi";
 
 const API_URL = "http://localhost:5050/api";
@@ -18,6 +19,25 @@ const AdminOrders = () => {
   const [error, setError] = useState("");
 
   const navigate = useNavigate();
+
+  // ?filter=refunds shows only orders waiting for a manual refund
+  const [searchParams, setSearchParams] = useSearchParams();
+  const showRefundsOnly = searchParams.get("filter") === "refunds";
+
+  const refundOrders = orders.filter(
+    (order) => order.payment?.status === "REFUND_PENDING"
+  );
+
+  const refundTotal = refundOrders.reduce(
+    (total, order) => total + Number(order.payment.amount || 0),
+    0
+  );
+
+  const visibleOrders = showRefundsOnly ? refundOrders : orders;
+
+  const setFilter = (filter) => {
+    setSearchParams(filter ? { filter } : {});
+  };
 
   const fetchOrders = async () => {
     try {
@@ -74,6 +94,46 @@ const AdminOrders = () => {
         month: "short",
         year: "numeric",
       }
+    );
+  };
+
+  // Payment label + colour for the list
+  const getPaymentBadge = (payment) => {
+    if (!payment) {
+      return { text: "NOT STARTED", className: "bg-gray-100 text-gray-500" };
+    }
+
+    switch (payment.status) {
+      case "PAID":
+        return { text: "PAID", className: "bg-green-50 text-green-600" };
+      case "REFUND_PENDING":
+        return { text: "REFUND DUE", className: "bg-red-100 text-red-700" };
+      case "REFUNDED":
+        return { text: "REFUNDED", className: "bg-blue-50 text-blue-600" };
+      case "CANCELLED":
+        return { text: "CANCELLED", className: "bg-gray-100 text-gray-500" };
+      default:
+        return { text: "PENDING", className: "bg-yellow-50 text-yellow-600" };
+    }
+  };
+
+  const renderPayment = (payment) => {
+    const badge = getPaymentBadge(payment);
+
+    return (
+      <div>
+        <span
+          className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${badge.className}`}
+        >
+          {badge.text}
+        </span>
+
+        {payment && (
+          <p className="mt-1 text-[11px] text-gray-400">
+            {payment.method === "COD" ? "Cash on delivery" : "Online"}
+          </p>
+        )}
+      </div>
     );
   };
 
@@ -171,6 +231,73 @@ const AdminOrders = () => {
 
 
       {/* ========================================= */}
+      {/* REFUNDS DUE ALERT */}
+      {/* ========================================= */}
+
+      {!loading && refundOrders.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <FiAlertTriangle
+              size={20}
+              className="mt-0.5 shrink-0 text-red-600"
+            />
+
+            <div>
+              <p className="text-sm font-semibold text-red-700">
+                {refundOrders.length} cancelled{" "}
+                {refundOrders.length === 1 ? "order needs" : "orders need"}{" "}
+                a refund — ₹{refundTotal.toLocaleString("en-IN")} in total
+              </p>
+
+              <p className="mt-1 text-xs text-red-600">
+                Refund each one from the Razorpay dashboard, then open the
+                order and click "Mark as refunded".
+              </p>
+            </div>
+          </div>
+
+          {!showRefundsOnly && (
+            <button
+              type="button"
+              onClick={() => setFilter("refunds")}
+              className="shrink-0 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700"
+            >
+              Show refunds
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ========================================= */}
+      {/* FILTER */}
+      {/* ========================================= */}
+
+      <div className="flex gap-2">
+        {[
+          { key: "", label: `All orders (${orders.length})` },
+          { key: "refunds", label: `Refunds due (${refundOrders.length})` },
+        ].map((tab) => {
+          const active =
+            (tab.key === "refunds") === showRefundsOnly;
+
+          return (
+            <button
+              key={tab.key || "all"}
+              type="button"
+              onClick={() => setFilter(tab.key)}
+              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${
+                active
+                  ? "border-[#C9A227] bg-[#F7F2DF] text-[#A88416]"
+                  : "border-[#E8E3D5] bg-white text-gray-600 hover:border-[#C9A227]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ========================================= */}
       {/* ORDER COUNT */}
       {/* ========================================= */}
 
@@ -239,6 +366,10 @@ const AdminOrders = () => {
                   Status
                 </th>
 
+                <th className="px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-gray-400">
+                  Payment
+                </th>
+
                 <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-gray-400">
                   Action
                 </th>
@@ -254,7 +385,7 @@ const AdminOrders = () => {
                 <tr>
 
                   <td
-                    colSpan="6"
+                    colSpan="7"
                     className="px-5 py-12 text-center text-sm text-gray-400"
                   >
                     Loading orders...
@@ -262,12 +393,12 @@ const AdminOrders = () => {
 
                 </tr>
 
-              ) : orders.length === 0 ? (
+              ) : visibleOrders.length === 0 ? (
 
                 <tr>
 
                   <td
-                    colSpan="6"
+                    colSpan="7"
                     className="px-5 py-12 text-center"
                   >
 
@@ -277,7 +408,9 @@ const AdminOrders = () => {
                     />
 
                     <p className="mt-3 text-sm font-medium text-gray-600">
-                      No orders found
+                      {showRefundsOnly
+                        ? "No refunds due"
+                        : "No orders found"}
                     </p>
 
                   </td>
@@ -286,7 +419,7 @@ const AdminOrders = () => {
 
               ) : (
 
-                orders.map((order) => (
+                visibleOrders.map((order) => (
 
                   <tr
                     key={order.id}
@@ -406,6 +539,13 @@ const AdminOrders = () => {
                     </td>
 
 
+                    {/* PAYMENT */}
+
+                    <td className="px-5 py-4">
+                      {renderPayment(order.payment)}
+                    </td>
+
+
                     {/* ACTION */}
 
                     <td className="px-5 py-4 text-right">
@@ -465,7 +605,7 @@ const AdminOrders = () => {
               Loading orders...
             </div>
 
-          ) : orders.length === 0 ? (
+          ) : visibleOrders.length === 0 ? (
 
             <div className="px-5 py-12 text-center">
 
@@ -475,14 +615,16 @@ const AdminOrders = () => {
               />
 
               <p className="mt-3 text-sm font-medium text-gray-600">
-                No orders found
+                {showRefundsOnly
+                  ? "No refunds due"
+                  : "No orders found"}
               </p>
 
             </div>
 
           ) : (
 
-            orders.map((order) => (
+            visibleOrders.map((order) => (
 
               <div
                 key={order.id}
@@ -593,6 +735,10 @@ const AdminOrders = () => {
                       )}
 
                     </p>
+
+                    <div className="mt-2">
+                      {renderPayment(order.payment)}
+                    </div>
 
                   </div>
 

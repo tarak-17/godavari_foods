@@ -34,13 +34,35 @@ router.get("/dashboard", async (req, res) => {
 
     const totalOrders = await prisma.order.count();
 
-    const revenueResult = await prisma.order.aggregate({
+    // Revenue = money actually received and kept:
+    // paid online orders + delivered cash-on-delivery orders.
+    // Cancelled, unpaid and refunded orders are not counted.
+    const revenueResult = await prisma.payment.aggregate({
+      where: {
+        status: "PAID",
+      },
       _sum: {
-        totalAmount: true,
+        amount: true,
       },
     });
 
-    const totalRevenue = revenueResult._sum.totalAmount || 0;
+    const totalRevenue = revenueResult._sum.amount || 0;
+
+    // Cancelled orders that were paid and still need a manual refund
+    const refundsDueResult = await prisma.payment.aggregate({
+      where: {
+        status: "REFUND_PENDING",
+      },
+      _count: true,
+      _sum: {
+        amount: true,
+      },
+    });
+
+    const refundsDue = {
+      count: refundsDueResult._count,
+      amount: refundsDueResult._sum.amount || 0,
+    };
 
     const recentOrders = await prisma.order.findMany({
       orderBy: {
@@ -65,6 +87,7 @@ router.get("/dashboard", async (req, res) => {
         totalCustomers,
         totalOrders,
         totalRevenue,
+        refundsDue,
         recentOrders,
       },
     });

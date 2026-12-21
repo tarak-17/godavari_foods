@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
+  FiAlertTriangle,
   FiBox,
   FiShoppingBag,
   FiUsers,
@@ -13,6 +15,7 @@ const AdminDashboard = () => {
     totalOrders: 0,
     totalCustomers: 0,
     totalRevenue: 0,
+    refundsDue: { count: 0, amount: 0 },
     recentOrders: [],
   });
 
@@ -50,6 +53,10 @@ const AdminDashboard = () => {
           totalOrders: data.data?.totalOrders || 0,
           totalCustomers: data.data?.totalCustomers || 0,
           totalRevenue: Number(data.data?.totalRevenue || 0),
+          refundsDue: {
+            count: data.data?.refundsDue?.count || 0,
+            amount: Number(data.data?.refundsDue?.amount || 0),
+          },
           recentOrders: data.data?.recentOrders || [],
         });
       } catch (error) {
@@ -92,7 +99,7 @@ const AdminDashboard = () => {
         : `₹${dashboardData.totalRevenue.toLocaleString(
             "en-IN"
           )}`,
-      description: "Total store revenue",
+      description: "Payments received (excludes cancelled & refunded)",
       icon: FiDollarSign,
     },
   ];
@@ -119,6 +126,43 @@ const AdminDashboard = () => {
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
           {error}
         </div>
+      )}
+
+
+      {/* REFUNDS DUE */}
+
+      {!loading && dashboardData.refundsDue.count > 0 && (
+        <Link
+          to="/admin/orders?filter=refunds"
+          className="flex items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-5 py-4 transition hover:bg-red-100"
+        >
+          <div className="flex items-start gap-3">
+            <FiAlertTriangle
+              size={20}
+              className="mt-0.5 shrink-0 text-red-600"
+            />
+
+            <div>
+              <p className="text-sm font-semibold text-red-700">
+                {dashboardData.refundsDue.count}{" "}
+                {dashboardData.refundsDue.count === 1
+                  ? "refund"
+                  : "refunds"}{" "}
+                due — ₹
+                {dashboardData.refundsDue.amount.toLocaleString("en-IN")}
+              </p>
+
+              <p className="mt-1 text-xs text-red-600">
+                Paid orders were cancelled. Refund the customers from the
+                Razorpay dashboard.
+              </p>
+            </div>
+          </div>
+
+          <span className="shrink-0 text-sm font-semibold text-red-700">
+            View →
+          </span>
+        </Link>
       )}
 
 
