@@ -1,4 +1,4 @@
-# Render Blueprint: free backend web service.
+# Render Blueprint: free backend (web service) + store (static site).
 # Render dashboard -> New -> Blueprint -> pick this repo.
 # Secrets marked sync: false are asked for when the Blueprint is created.
 services:
@@ -33,4 +33,22 @@ services:
       - key: UNPAID_ORDER_TIMEOUT_MINUTES
         value: "30"
       - key: CORS_ORIGIN
+        sync: false
+
+  # Store + admin pages (one React app). Free static site, never sleeps.
+  - type: web
+    name: godavari-foods-store
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    # Send every page (/orders, /admin/...) to the React app
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false
+      - key: VITE_RAZORPAY_KEY_ID
         sync: false
