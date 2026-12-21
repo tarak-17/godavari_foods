@@ -29,8 +29,18 @@ const Navbar = () => {
     localStorage.getItem("token")
   );
 
-  // Temporary user
-  const userName = "T";
+  // Logged-in user (saved at login): name for the avatar
+  const readUser = () => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      return null;
+    }
+  };
+
+  const [user, setUser] = useState(readUser);
+
+  const userName = user?.name?.trim() || "User";
 
   // -----------------------------------------
   // CART COUNT
@@ -88,6 +98,7 @@ const Navbar = () => {
         localStorage.getItem("token");
 
       setToken(currentToken);
+      setUser(readUser());
 
       if (currentToken) {
         fetchCartCount();
@@ -143,8 +154,10 @@ const Navbar = () => {
 
   const handleLogout = () => {
     localStorage.removeItem("token");
+    localStorage.removeItem("user");
 
     setToken(null);
+    setUser(null);
     setCartCount(0);
     setIsProfileOpen(false);
 
@@ -271,15 +284,24 @@ const Navbar = () => {
                 }
                 className="flex h-10 w-10 items-center justify-center rounded-full border border-[#C9A227] bg-[#F7F2DF] text-sm font-bold text-[#A88416] transition hover:bg-[#C9A227] hover:text-white"
               >
-                {userName.charAt(0)}
+                {userName.charAt(0).toUpperCase()}
               </button>
             ) : (
-              <Link
-                to="/login"
-                className="rounded-xl border border-[#C9A227] px-5 py-2.5 text-sm font-semibold text-[#A88416] transition hover:bg-[#C9A227] hover:text-white"
-              >
-                Login
-              </Link>
+              <>
+                <Link
+                  to="/login"
+                  className="rounded-xl border border-[#C9A227] px-5 py-2.5 text-sm font-semibold text-[#A88416] transition hover:bg-[#C9A227] hover:text-white"
+                >
+                  Login
+                </Link>
+
+                <Link
+                  to="/register"
+                  className="rounded-xl bg-[#C9A227] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A88416]"
+                >
+                  Sign up
+                </Link>
+              </>
             )}
 
           </div>
@@ -346,7 +368,7 @@ const Navbar = () => {
               }
               className="flex h-9 w-9 items-center justify-center rounded-full border border-[#C9A227] bg-[#F7F2DF] text-xs font-bold text-[#A88416]"
             >
-              {userName.charAt(0)}
+              {userName.charAt(0).toUpperCase()}
             </button>
           ) : (
             <Link
@@ -477,7 +499,7 @@ const Navbar = () => {
           >
             <div className="flex h-6 w-6 items-center justify-center rounded-full border border-gray-400 text-[10px]">
               {token ? (
-                userName.charAt(0)
+                userName.charAt(0).toUpperCase()
               ) : (
                 <FiUser className="text-sm" />
               )}
@@ -541,16 +563,16 @@ const Navbar = () => {
               <div className="flex items-center gap-4">
 
                 <div className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#C9A227] bg-[#F7F2DF] text-xl font-bold text-[#A88416]">
-                  {userName.charAt(0)}
+                  {userName.charAt(0).toUpperCase()}
                 </div>
 
-                <div>
-                  <p className="font-semibold text-black">
-                    Welcome
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-black">
+                    Welcome, {userName}
                   </p>
 
-                  <p className="text-sm text-gray-500">
-                    Godavari Foods customer
+                  <p className="truncate text-sm text-gray-500">
+                    {user?.email || "Godavari Foods customer"}
                   </p>
                 </div>
 

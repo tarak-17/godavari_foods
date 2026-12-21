@@ -10,6 +10,7 @@ import {
 
 import Home from "./pages/Home";
 import Login from "./pages/Login";
+import Register from "./pages/Register";
 import Products from "./pages/Products";
 import ProductDetails from "./pages/ProductDetails";
 import Cart from "./pages/Cart";
@@ -37,6 +38,7 @@ import AdminProducts from "./admin/pages/AdminProducts";
 import AdminAddProduct from "./admin/pages/AdminAddProduct";
 import AdminProductDetails from "./admin/pages/AdminProductDetails";
 import AdminCategories from "./admin/pages/AdminCategories";
+import AdminCustomers from "./admin/pages/AdminCustomers";
 
 // ============================================
 // ADMIN LAYOUT
@@ -65,6 +67,12 @@ function App() {
           <Route
             path="/login"
             element={<Login />}
+          />
+
+          {/* REGISTER (create account) */}
+          <Route
+            path="/register"
+            element={<Register />}
           />
 
           {/* PRODUCTS */}
@@ -188,6 +196,13 @@ function App() {
           <Route
           path="categories"
           element={<AdminCategories />}
+          />
+
+          {/* ADMIN CUSTOMERS */}
+
+          <Route
+            path="customers"
+            element={<AdminCustomers />}
           />
 
         </Route>

@@ -1,3 +1,5 @@
+import { notifyCartChanged } from "./cartService";
+
 const API_URL = "http://localhost:5050/api";
 
 // paymentMethod: "RAZORPAY" (pay online) or "COD" (cash on delivery)
@@ -25,6 +27,9 @@ export const createOrder = async (
       data.message || "Failed to create order"
     );
   }
+
+  // The backend empties the cart when an order is placed
+  notifyCartChanged();
 
   return data;
 };

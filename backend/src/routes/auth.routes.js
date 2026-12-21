@@ -22,7 +22,7 @@ router.post("/register", (req, res, next) => {
 
   if (!result.success) {
     return res.status(400).json({
-      message: "Validation failed",
+      message: result.error.issues[0]?.message || "Validation failed",
       errors: result.error.issues,
     });
   }
@@ -37,7 +37,7 @@ router.post("/login", (req, res, next) => {
 
   if (!result.success) {
     return res.status(400).json({
-      message: "Validation failed",
+      message: result.error.issues[0]?.message || "Validation failed",
       errors: result.error.issues,
     });
   }

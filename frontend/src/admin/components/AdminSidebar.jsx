@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 
 import {
   FiGrid,
@@ -8,6 +8,7 @@ import {
   FiUsers,
   FiLogOut,
   FiX,
+  FiExternalLink,
 } from "react-icons/fi";
 
 const AdminSidebar = ({
@@ -176,6 +177,16 @@ const AdminSidebar = ({
         {/* BOTTOM */}
 
         <div className="border-t border-[#E8E3D5] p-3">
+
+          {/* Back to the customer store */}
+          <Link
+            to="/"
+            onClick={onClose}
+            className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-gray-600 transition-all duration-200 hover:bg-[#FAF9F5] hover:text-[#A88416]"
+          >
+            <FiExternalLink size={19} />
+            <span>View Store</span>
+          </Link>
 
           <button
             type="button"

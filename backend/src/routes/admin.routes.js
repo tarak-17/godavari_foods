@@ -457,6 +457,82 @@ router.patch("/orders/:id/status", async (req, res) => {
   });
 
 // =====================================
+// ADMIN — CUSTOMERS
+// Each customer with their order count and amount spent
+// (money actually received: PAID payments only).
+// =====================================
+
+router.get("/customers", async (req, res) => {
+  try {
+    const customers = await prisma.user.findMany({
+      where: {
+        role: "CUSTOMER",
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        createdAt: true,
+        orders: {
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+            payment: {
+              select: {
+                status: true,
+                amount: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const data = customers.map(({ orders, ...customer }) => {
+      const totalSpent = orders.reduce(
+        (total, order) =>
+          order.payment?.status === "PAID"
+            ? total + Number(order.payment.amount)
+            : total,
+        0
+      );
+
+      const lastOrderAt = orders.reduce(
+        (latest, order) =>
+          !latest || order.createdAt > latest ? order.createdAt : latest,
+        null
+      );
+
+      return {
+        ...customer,
+        totalOrders: orders.length,
+        activeOrders: orders.filter((order) =>
+          ["PENDING", "CONFIRMED", "SHIPPED"].includes(order.status)
+        ).length,
+        totalSpent,
+        lastOrderAt,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error("Admin customers error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load customers.",
+    });
+  }
+});
+
+// =====================================
 // ADMIN — MARK PAYMENT AS REFUNDED
 // Refunds are done manually in the Razorpay dashboard;
 // this records that it was done.

@@ -49,12 +49,16 @@ const Login = () => {
     try {
       const data = await loginUser(email, password);
 
-      // Save JWT token
+      // Save JWT token + user (name, role) for the navbar
       localStorage.setItem("token", data.token);
 
-      setSuccess("Login successful!");
+      if (data.user) {
+        localStorage.setItem("user", JSON.stringify(data.user));
+      }
 
-      console.log("Login response:", data);
+      window.dispatchEvent(new Event("authChanged"));
+
+      setSuccess("Login successful!");
 
       // Navigate after successful login
       setTimeout(() => {
@@ -286,8 +290,19 @@ const Login = () => {
 
               </form>
 
+              {/* Create account */}
+              <p className="mt-6 text-center text-sm text-gray-600">
+                New to Godavari Foods?{" "}
+                <Link
+                  to="/register"
+                  className="font-semibold text-[#A88416] hover:underline"
+                >
+                  Create an account
+                </Link>
+              </p>
+
               {/* Back Home */}
-              <div className="mt-8 text-center">
+              <div className="mt-4 text-center">
                 <Link
                   to="/"
                   className="text-sm font-medium text-gray-500 transition-colors duration-200 hover:text-[#A88416]"

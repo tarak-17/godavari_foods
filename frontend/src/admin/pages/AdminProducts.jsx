@@ -9,6 +9,8 @@ import {
   FiPackage,
 } from "react-icons/fi";
 
+import { getProducts } from "../../services/productService";
+
 const API_URL = "http://localhost:5050/api";
 
 const AdminProducts = () => {
@@ -96,23 +98,10 @@ const AdminProducts = () => {
       setLoading(true);
       setError("");
 
-      const response = await fetch(`${API_URL}/products`);
+      // Loads every page of products (not just the first 10)
+      const data = await getProducts();
 
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(
-          data?.message ||
-            data?.error ||
-            "Failed to fetch products."
-        );
-      }
-
-      const productData =
-        data?.data?.products ||
-        data?.data ||
-        data?.products ||
-        [];
+      const productData = data.products || [];
 
       setProducts(
         Array.isArray(productData) ? productData : []

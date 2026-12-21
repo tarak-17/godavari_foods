@@ -1,5 +1,10 @@
 const API_URL = "http://localhost:5050/api";
 
+// Tells the Navbar to refresh the cart count badge
+export const notifyCartChanged = () => {
+  window.dispatchEvent(new Event("cartChanged"));
+};
+
 export const getCart = async (token) => {
   const response = await fetch(`${API_URL}/cart`, {
     method: "GET",
@@ -42,6 +47,8 @@ export const addToCart = async (
     throw new Error(data.message || "Failed to add product to cart");
   }
 
+  notifyCartChanged();
+
   return data;
 };
 
@@ -70,6 +77,8 @@ export const updateCartItem = async (
     throw new Error(data.message || "Failed to update cart");
   }
 
+  notifyCartChanged();
+
   return data;
 };
 
@@ -93,6 +102,8 @@ export const removeCartItem = async (
     throw new Error(data.message || "Failed to remove cart item");
   }
 
+  notifyCartChanged();
+
   return data;
 };
 
@@ -109,6 +120,8 @@ export const clearCart = async (token) => {
   if (!response.ok) {
     throw new Error(data.message || "Failed to clear cart");
   }
+
+  notifyCartChanged();
 
   return data;
 };
