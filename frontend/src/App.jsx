@@ -35,6 +35,7 @@ import AdminOrders from "./admin/pages/AdminOrders";
 import AdminOrderDetails from "./admin/pages/AdminOrderDetails";
 import AdminProducts from "./admin/pages/AdminProducts";
 import AdminAddProduct from "./admin/pages/AdminAddProduct";
+import AdminProductDetails from "./admin/pages/AdminProductDetails";
 import AdminCategories from "./admin/pages/AdminCategories";
 
 // ============================================
@@ -155,6 +156,20 @@ function App() {
           <Route
             path="products/new"
             element={<AdminAddProduct />}
+          />
+
+          {/* VIEW PRODUCT */}
+
+          <Route
+            path="products/:id"
+            element={<AdminProductDetails />}
+          />
+
+          {/* EDIT PRODUCT (same form as Add Product) */}
+
+          <Route
+            path="products/:id/edit"
+            element={<AdminAddProduct key="edit" />}
           />
 
           {/* ADMIN ORDERS */}

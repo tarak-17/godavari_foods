@@ -107,12 +107,21 @@ const OrdersList = () => {
   // PAYMENT STYLE
   // =====================================
 
-  const getPaymentStyle = (status) => {
-    if (status === "PAID") {
-      return "bg-green-50 text-green-700";
+  const getPaymentLabel = (payment) => {
+    switch (payment?.status) {
+      case "PAID":
+        return { text: "Paid", style: "bg-green-50 text-green-700" };
+      case "REFUND_PENDING":
+        return { text: "Refund in progress", style: "bg-blue-50 text-blue-700" };
+      case "REFUNDED":
+        return { text: "Refunded", style: "bg-green-50 text-green-700" };
+      case "CANCELLED":
+        return { text: "Cancelled", style: "bg-gray-100 text-gray-600" };
+      default:
+        return payment?.method === "COD"
+          ? { text: "Cash on delivery", style: "bg-yellow-50 text-yellow-700" }
+          : { text: "Pending", style: "bg-yellow-50 text-yellow-700" };
     }
-
-    return "bg-yellow-50 text-yellow-700";
   };
 
   // =====================================
@@ -497,11 +506,11 @@ const OrdersList = () => {
 
                       {order.payment ? (
                         <span
-                          className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${getPaymentStyle(
-                            order.payment.status
-                          )}`}
+                          className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+                            getPaymentLabel(order.payment).style
+                          }`}
                         >
-                          {order.payment.status}
+                          {getPaymentLabel(order.payment).text}
                         </span>
                       ) : (
                         <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-yellow-50 px-3 py-1 text-xs font-semibold text-yellow-700">
@@ -511,6 +520,61 @@ const OrdersList = () => {
                       )}
                     </div>
                   </div>
+
+                  {/* PRODUCTS IN THIS ORDER */}
+
+                  {order.items?.length > 0 && (
+                    <div className="border-t border-[#E8E3D5] px-5 py-4 sm:px-6">
+                      <div className="flex flex-wrap gap-4">
+                        {order.items.slice(0, 3).map((item) => {
+                          const images = item.product?.images || [];
+                          const image =
+                            images.find((img) => img.isPrimary) ||
+                            images[0];
+
+                          return (
+                            <Link
+                              key={item.id}
+                              to={`/products/${item.product.id}`}
+                              className="flex min-w-0 items-center gap-3 rounded-xl border border-[#E8E3D5] bg-[#FAF9F5] py-2 pl-2 pr-4 transition hover:border-[#C9A227]"
+                            >
+                              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#F7F2DF]">
+                                {image?.url ? (
+                                  <img
+                                    src={image.url}
+                                    alt={image.altText || item.product.name}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center text-[#C9A227]">
+                                    <FiPackage />
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="min-w-0">
+                                <p className="max-w-[180px] truncate text-sm font-semibold text-gray-900">
+                                  {item.product.name}
+                                </p>
+                                <p className="text-xs text-gray-500">
+                                  {item.variant?.quantity} × {item.quantity}
+                                </p>
+                              </div>
+                            </Link>
+                          );
+                        })}
+
+                        {order.items.length > 3 && (
+                          <Link
+                            to={`/orders/${order.id}`}
+                            className="flex items-center rounded-xl border border-dashed border-[#E8E3D5] px-4 text-sm font-medium text-[#A88416]"
+                          >
+                            +{order.items.length - 3} more
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* ORDER TRACKING */}
 
@@ -527,8 +591,14 @@ const OrdersList = () => {
                         ? "Your order has been delivered."
                         : order.status === "SHIPPED"
                         ? "Your order has been shipped and is on the way."
+                        : order.status === "CONFIRMED" &&
+                          order.payment?.method === "COD"
+                        ? `Confirmed. Pay ₹${formatPrice(order.totalAmount)} in cash on delivery.`
                         : order.status === "CONFIRMED"
                         ? "Your order has been confirmed successfully."
+                        : order.status === "CANCELLED" &&
+                          order.payment?.status === "REFUND_PENDING"
+                        ? "Cancelled. Your refund is being processed."
                         : order.status === "CANCELLED"
                         ? "This order has been cancelled."
                         : order.payment?.status === "PAID"

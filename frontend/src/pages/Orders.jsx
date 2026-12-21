@@ -1,28 +1,98 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  FiAlertCircle,
   FiArrowLeft,
   FiCheckCircle,
   FiClock,
   FiCreditCard,
+  FiDollarSign,
   FiLoader,
+  FiMapPin,
   FiPackage,
   FiShoppingBag,
-  FiAlertCircle,
+  FiTrash2,
+  FiXCircle,
 } from "react-icons/fi";
 
-import { getOrderById } from "../services/orderService";
+import {
+  cancelOrder,
+  getOrderById,
+  removeOrder,
+} from "../services/orderService";
 import RazorpayCheckout from "../components/RazorpayCheckout";
 import { createPayment } from "../services/paymentService";
 import Navbar from "../components/Navbar";
 
+// Orders can be cancelled until they are shipped
+const CANCELLABLE_STATUSES = ["PENDING", "CONFIRMED"];
+
+const formatPrice = (price) => Number(price).toLocaleString("en-IN");
+
+const formatDate = (date) => {
+  if (!date) return "";
+
+  return new Date(date).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+};
+
+const getStatusStyle = (status) => {
+  switch (status) {
+    case "CONFIRMED":
+    case "DELIVERED":
+      return "border-green-200 bg-green-50 text-green-700";
+    case "PENDING":
+      return "border-yellow-200 bg-yellow-50 text-yellow-700";
+    case "CANCELLED":
+      return "border-red-200 bg-red-50 text-red-700";
+    case "SHIPPED":
+      return "border-blue-200 bg-blue-50 text-blue-700";
+    default:
+      return "border-gray-200 bg-gray-50 text-gray-700";
+  }
+};
+
+// Customer-friendly payment status
+const getPaymentLabel = (payment) => {
+  if (!payment) {
+    return { text: "Awaiting payment", style: "bg-yellow-50 text-yellow-700" };
+  }
+
+  switch (payment.status) {
+    case "PAID":
+      return { text: "Paid", style: "bg-green-50 text-green-700" };
+    case "REFUND_PENDING":
+      return { text: "Refund in progress", style: "bg-blue-50 text-blue-700" };
+    case "REFUNDED":
+      return { text: "Refunded", style: "bg-green-50 text-green-700" };
+    case "CANCELLED":
+      return { text: "Cancelled", style: "bg-gray-100 text-gray-600" };
+    default:
+      return payment.method === "COD"
+        ? { text: "Pay on delivery", style: "bg-yellow-50 text-yellow-700" }
+        : { text: "Awaiting payment", style: "bg-yellow-50 text-yellow-700" };
+  }
+};
+
+const getPrimaryImage = (product) => {
+  const images = product?.images || [];
+  return images.find((image) => image.isPrimary) || images[0];
+};
+
 const Orders = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [creatingPayment, setCreatingPayment] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   const token = localStorage.getItem("token");
 
@@ -61,8 +131,6 @@ const Orders = () => {
 
       const data = await createPayment(order.id, token);
 
-      console.log("Payment created:", data);
-
       setOrder((previousOrder) => ({
         ...previousOrder,
         payment: data.payment,
@@ -87,39 +155,63 @@ const Orders = () => {
     }));
   };
 
-  const formatPrice = (price) => {
-    return Number(price).toLocaleString("en-IN");
+  // -----------------------------------
+  // Cancel order
+  // -----------------------------------
+  const handleCancelOrder = async () => {
+    const isPaid = order.payment?.status === "PAID";
+
+    const confirmed = window.confirm(
+      isPaid
+        ? "Cancel this order? Your payment will be refunded."
+        : "Cancel this order?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setCancelling(true);
+      setError("");
+      setSuccess("");
+
+      const data = await cancelOrder(order.id, token);
+
+      setOrder((previousOrder) => ({
+        ...previousOrder,
+        status: data.order.status,
+        payment: data.order.payment,
+      }));
+
+      setSuccess(data.message || "Order cancelled.");
+    } catch (error) {
+      console.error("Cancel order error:", error);
+      setError(error.message || "Failed to cancel order.");
+    } finally {
+      setCancelling(false);
+    }
   };
 
-  const formatDate = (date) => {
-    if (!date) return "";
+  // -----------------------------------
+  // Remove cancelled order from list
+  // -----------------------------------
+  const handleRemoveOrder = async () => {
+    const confirmed = window.confirm(
+      "Remove this order from your orders?"
+    );
 
-    return new Date(date).toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-  };
+    if (!confirmed) return;
 
-  const getStatusStyle = (status) => {
-    switch (status) {
-      case "CONFIRMED":
-        return "border-green-200 bg-green-50 text-green-700";
+    try {
+      setRemoving(true);
+      setError("");
 
-      case "PENDING":
-        return "border-yellow-200 bg-yellow-50 text-yellow-700";
+      await removeOrder(order.id, token);
 
-      case "CANCELLED":
-        return "border-red-200 bg-red-50 text-red-700";
-
-      case "SHIPPED":
-        return "border-blue-200 bg-blue-50 text-blue-700";
-
-      case "DELIVERED":
-        return "border-green-200 bg-green-50 text-green-700";
-
-      default:
-        return "border-gray-200 bg-gray-50 text-gray-700";
+      navigate("/orders");
+    } catch (error) {
+      console.error("Remove order error:", error);
+      setError(error.message || "Failed to remove order.");
+      setRemoving(false);
     }
   };
 
@@ -199,8 +291,14 @@ const Orders = () => {
     );
   }
 
+  const items = Array.isArray(order.items) ? order.items : [];
+  const isCashOnDelivery = order.payment?.method === "COD";
   const isPending = order.status === "PENDING";
+  const isCancelled = order.status === "CANCELLED";
   const isPaid = order.payment?.status === "PAID";
+  const canCancel = CANCELLABLE_STATUSES.includes(order.status);
+  const paymentLabel = getPaymentLabel(order.payment);
+  const itemCount = items.reduce((total, item) => total + item.quantity, 0);
 
   return (
     <>
@@ -244,8 +342,8 @@ const Orders = () => {
             </span>
           </div>
 
-          {/* Payment success */}
-          {order.status === "CONFIRMED" && isPaid && (
+          {/* Status banners */}
+          {order.status === "CONFIRMED" && isPaid && !isCashOnDelivery && (
             <div className="mt-6 flex items-start gap-4 rounded-2xl border border-green-200 bg-green-50 p-5">
               <FiCheckCircle className="mt-0.5 shrink-0 text-2xl text-green-600" />
 
@@ -262,11 +360,53 @@ const Orders = () => {
             </div>
           )}
 
-          {/* Error */}
+          {order.status === "CONFIRMED" && isCashOnDelivery && (
+            <div className="mt-6 flex items-start gap-4 rounded-2xl border border-green-200 bg-green-50 p-5">
+              <FiCheckCircle className="mt-0.5 shrink-0 text-2xl text-green-600" />
+
+              <div>
+                <h2 className="font-semibold text-green-800">
+                  Order confirmed
+                </h2>
+
+                <p className="mt-1 text-sm leading-6 text-green-700">
+                  Please keep ₹{formatPrice(order.totalAmount)} ready to pay
+                  in cash when your order is delivered.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {isCancelled && (
+            <div className="mt-6 flex items-start gap-4 rounded-2xl border border-red-200 bg-red-50 p-5">
+              <FiXCircle className="mt-0.5 shrink-0 text-2xl text-red-600" />
+
+              <div>
+                <h2 className="font-semibold text-red-800">
+                  Order cancelled
+                </h2>
+
+                <p className="mt-1 text-sm leading-6 text-red-700">
+                  {order.payment?.status === "REFUND_PENDING"
+                    ? "Your refund is being processed and should reach your account within 5-7 working days."
+                    : order.payment?.status === "REFUNDED"
+                    ? "Your payment has been refunded."
+                    : "This order has been cancelled."}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {success && (
+            <div className="mt-6 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4">
+              <FiCheckCircle className="mt-0.5 shrink-0 text-green-600" />
+              <p className="text-sm text-green-700">{success}</p>
+            </div>
+          )}
+
           {error && (
             <div className="mt-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4">
               <FiAlertCircle className="mt-0.5 shrink-0 text-red-500" />
-
               <p className="text-sm text-red-700">{error}</p>
             </div>
           )}
@@ -274,7 +414,7 @@ const Orders = () => {
           <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_360px]">
             {/* Left */}
             <div className="space-y-6">
-              {/* Order summary */}
+              {/* Items */}
               <section className="rounded-2xl border border-[#E8E3D5] bg-white shadow-sm">
                 <div className="border-b border-[#E8E3D5] p-5 sm:p-6">
                   <div className="flex items-center gap-3">
@@ -284,121 +424,156 @@ const Orders = () => {
 
                     <div>
                       <h2 className="font-bold text-gray-900">
-                        Order Summary
+                        Items in this order
                       </h2>
 
                       <p className="text-sm text-gray-500">
-                        Your order information
+                        {itemCount} {itemCount === 1 ? "item" : "items"}
                       </p>
                     </div>
                   </div>
                 </div>
 
                 <div className="divide-y divide-[#E8E3D5]">
-                  <div className="flex items-center justify-between p-5 sm:p-6">
-                    <span className="text-sm text-gray-500">
-                      Order ID
-                    </span>
+                  {items.map((item) => {
+                    const image = getPrimaryImage(item.product);
+                    const lineTotal =
+                      Number(item.unitPrice) * item.quantity;
 
-                    <span className="font-semibold text-gray-900">
-                      #{order.id}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-5 sm:p-6">
-                    <span className="text-sm text-gray-500">
-                      Order Status
-                    </span>
-
-                    <span className="font-semibold text-gray-900">
-                      {order.status}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-5 sm:p-6">
-                    <span className="text-sm text-gray-500">
-                      Total Amount
-                    </span>
-
-                    <span className="text-xl font-bold text-[#A88416]">
-                      ₹{formatPrice(order.totalAmount)}
-                    </span>
-                  </div>
-                </div>
-              </section>
-
-              {/* Payment information */}
-              <section className="rounded-2xl border border-[#E8E3D5] bg-white shadow-sm">
-                <div className="border-b border-[#E8E3D5] p-5 sm:p-6">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#F7F2DF]">
-                      <FiCreditCard className="text-xl text-[#A88416]" />
-                    </div>
-
-                    <div>
-                      <h2 className="font-bold text-gray-900">
-                        Payment Information
-                      </h2>
-
-                      <p className="text-sm text-gray-500">
-                        Payment details for this order
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-5 sm:p-6">
-                  {order.payment ? (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-500">
-                          Payment Status
-                        </span>
-
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                            order.payment.status === "PAID"
-                              ? "bg-green-50 text-green-700"
-                              : "bg-yellow-50 text-yellow-700"
-                          }`}
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex gap-4 p-5 sm:p-6"
+                      >
+                        <Link
+                          to={`/products/${item.product.id}`}
+                          className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#F7F2DF] sm:h-24 sm:w-24"
                         >
-                          {order.payment.status}
-                        </span>
-                      </div>
+                          {image?.url ? (
+                            <img
+                              src={image.url}
+                              alt={image.altText || item.product.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-[#C9A227]">
+                              <FiPackage className="text-2xl" />
+                            </div>
+                          )}
+                        </Link>
 
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-500">
-                          Payment Method
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            to={`/products/${item.product.id}`}
+                            className="font-semibold text-gray-900 hover:text-[#A88416] hover:underline"
+                          >
+                            {item.product.name}
+                          </Link>
 
-                        <span className="font-medium text-gray-900">
-                          {order.payment.method || "Online Payment"}
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl bg-[#FAF9F5] p-4">
-                      <div className="flex items-start gap-3">
-                        <FiClock className="mt-0.5 shrink-0 text-[#C9A227]" />
+                          {item.product.category?.name && (
+                            <p className="mt-0.5 text-xs text-gray-500">
+                              {item.product.category.name}
+                            </p>
+                          )}
 
-                        <div>
-                          <p className="font-medium text-gray-900">
-                            Payment pending
+                          <p className="mt-2 inline-flex rounded-full bg-[#F7F2DF] px-2.5 py-0.5 text-xs font-semibold text-[#A88416]">
+                            {item.variant?.quantity}
                           </p>
 
-                          <p className="mt-1 text-sm leading-6 text-gray-600">
-                            Start the payment process to complete your order.
+                          <p className="mt-2 text-sm text-gray-600">
+                            ₹{formatPrice(item.unitPrice)} × {item.quantity}
+                          </p>
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                          <p className="text-xs text-gray-500">Subtotal</p>
+                          <p className="mt-1 font-bold text-gray-900">
+                            ₹{formatPrice(lineTotal)}
                           </p>
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between border-t border-[#E8E3D5] p-5 sm:p-6">
+                  <span className="font-semibold text-gray-900">Total</span>
+                  <span className="text-xl font-bold text-[#A88416]">
+                    ₹{formatPrice(order.totalAmount)}
+                  </span>
+                </div>
+              </section>
+
+              {/* Delivery address */}
+              {order.address && (
+                <section className="rounded-2xl border border-[#E8E3D5] bg-white p-5 shadow-sm sm:p-6">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#F7F2DF]">
+                      <FiMapPin className="text-xl text-[#A88416]" />
                     </div>
-                  )}
+
+                    <h2 className="font-bold text-gray-900">
+                      Delivery Address
+                    </h2>
+                  </div>
+
+                  <div className="mt-4 space-y-1 text-sm leading-6 text-gray-600">
+                    <p className="font-semibold text-gray-900">
+                      {order.address.fullName}
+                    </p>
+                    <p>{order.address.phone}</p>
+                    <p>{order.address.addressLine1}</p>
+                    {order.address.addressLine2 && (
+                      <p>{order.address.addressLine2}</p>
+                    )}
+                    <p>
+                      {order.address.city}, {order.address.state}{" "}
+                      {order.address.postalCode}
+                    </p>
+                  </div>
+                </section>
+              )}
+
+              {/* Payment information */}
+              <section className="rounded-2xl border border-[#E8E3D5] bg-white p-5 shadow-sm sm:p-6">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#F7F2DF]">
+                    <FiCreditCard className="text-xl text-[#A88416]" />
+                  </div>
+
+                  <h2 className="font-bold text-gray-900">
+                    Payment Information
+                  </h2>
+                </div>
+
+                <div className="mt-4 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-gray-500">
+                      Payment Method
+                    </span>
+
+                    <span className="font-medium text-gray-900">
+                      {isCashOnDelivery ? "Cash on Delivery" : "Online Payment"}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-gray-500">
+                      Payment Status
+                    </span>
+
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${paymentLabel.style}`}
+                    >
+                      {paymentLabel.text}
+                    </span>
+                  </div>
                 </div>
               </section>
             </div>
 
             {/* Right */}
-            <aside className="h-fit lg:sticky lg:top-24">
+            <aside className="h-fit space-y-4 lg:sticky lg:top-24">
               <section className="rounded-2xl border border-[#E8E3D5] bg-white p-6 shadow-sm">
                 <h2 className="text-xl font-bold text-gray-900">
                   Payment
@@ -414,7 +589,7 @@ const Orders = () => {
                   </span>
                 </div>
 
-                {/* Start payment */}
+                {/* Online: start payment */}
                 {isPending && !order.payment && (
                   <button
                     type="button"
@@ -436,18 +611,32 @@ const Orders = () => {
                   </button>
                 )}
 
-                {/* Razorpay */}
-                {isPending && order.payment && !isPaid && (
-                  <div className="mt-5">
-                    <RazorpayCheckout
-                      orderId={order.id}
-                      token={token}
-                      onPaymentSuccess={handlePaymentSuccess}
-                    />
+                {/* Online: Razorpay */}
+                {isPending &&
+                  order.payment &&
+                  !isCashOnDelivery &&
+                  order.payment.status === "PENDING" && (
+                    <div className="mt-5">
+                      <RazorpayCheckout
+                        orderId={order.id}
+                        token={token}
+                        onPaymentSuccess={handlePaymentSuccess}
+                      />
+                    </div>
+                  )}
+
+                {/* Cash on delivery */}
+                {isCashOnDelivery && !isCancelled && !isPaid && (
+                  <div className="mt-5 flex items-start gap-3 rounded-xl bg-[#FAF9F5] p-4">
+                    <FiDollarSign className="mt-0.5 shrink-0 text-[#C9A227]" />
+                    <p className="text-sm leading-6 text-gray-600">
+                      Pay <strong>₹{formatPrice(order.totalAmount)}</strong> in
+                      cash when your order is delivered.
+                    </p>
                   </div>
                 )}
 
-                {/* Already paid */}
+                {/* Paid */}
                 {isPaid && (
                   <div className="mt-5 flex items-center justify-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3.5 text-sm font-semibold text-green-700">
                     <FiCheckCircle />
@@ -455,16 +644,78 @@ const Orders = () => {
                   </div>
                 )}
 
-                <div className="mt-6 border-t border-[#E8E3D5] pt-5">
-                  <div className="flex items-start gap-3">
-                    <FiCheckCircle className="mt-0.5 shrink-0 text-[#C9A227]" />
-
+                {/* Waiting for payment, nothing started */}
+                {isPending && !order.payment && (
+                  <div className="mt-4 flex items-start gap-3">
+                    <FiClock className="mt-0.5 shrink-0 text-[#C9A227]" />
                     <p className="text-xs leading-5 text-gray-500">
-                      Your payment is securely processed through Razorpay.
+                      Complete the payment to confirm your order.
                     </p>
                   </div>
-                </div>
+                )}
+
+                {!isCashOnDelivery && (
+                  <div className="mt-6 border-t border-[#E8E3D5] pt-5">
+                    <div className="flex items-start gap-3">
+                      <FiCheckCircle className="mt-0.5 shrink-0 text-[#C9A227]" />
+
+                      <p className="text-xs leading-5 text-gray-500">
+                        Your payment is securely processed through Razorpay.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </section>
+
+              {/* Order actions */}
+              {(canCancel || isCancelled) && (
+                <section className="rounded-2xl border border-[#E8E3D5] bg-white p-6 shadow-sm">
+                  {canCancel && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleCancelOrder}
+                        disabled={cancelling}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-3 text-sm font-semibold text-red-600 transition-all duration-200 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {cancelling ? (
+                          <FiLoader className="animate-spin" />
+                        ) : (
+                          <FiXCircle />
+                        )}
+                        Cancel Order
+                      </button>
+
+                      <p className="mt-3 text-center text-xs leading-5 text-gray-500">
+                        You can cancel until your order is shipped.
+                        {isPaid && " Your payment will be refunded."}
+                      </p>
+                    </>
+                  )}
+
+                  {isCancelled && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleRemoveOrder}
+                        disabled={removing}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#E8E3D5] bg-white px-5 py-3 text-sm font-semibold text-gray-700 transition-all duration-200 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {removing ? (
+                          <FiLoader className="animate-spin" />
+                        ) : (
+                          <FiTrash2 />
+                        )}
+                        Remove from My Orders
+                      </button>
+
+                      <p className="mt-3 text-center text-xs leading-5 text-gray-500">
+                        This hides the order from your list.
+                      </p>
+                    </>
+                  )}
+                </section>
+              )}
             </aside>
           </div>
         </div>

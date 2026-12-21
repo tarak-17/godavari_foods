@@ -4,6 +4,8 @@ const {
     createOrder,
     getOrders,
     getOrderById,
+    cancelOrder,
+    removeOrder,
   } = require("../controllers/order.controller");
 
 const {
@@ -46,5 +48,19 @@ router.get(
     authenticate,
     getOrderById
   );
+
+// Customer cancels their order (until shipped)
+router.post(
+  "/:id/cancel",
+  authenticate,
+  cancelOrder
+);
+
+// Customer removes a cancelled order from their list
+router.delete(
+  "/:id",
+  authenticate,
+  removeOrder
+);
 
 module.exports = router;

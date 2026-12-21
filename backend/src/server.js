@@ -2,6 +2,8 @@ const express = require("express");
 
 const cors = require("cors");
 
+const multer = require("multer");
+
 require("dotenv").config();
 
 const prisma = require("./config/prisma");
@@ -71,6 +73,51 @@ app.use("/api/admin", adminRoutes);
 app.get("/", (req, res) => {
   res.json({
     message: "Welcome to Godavari Foods API",
+  });
+});
+
+// =====================================
+// 404 + ERROR HANDLERS
+// =====================================
+
+app.use((req, res) => {
+  res.status(404).json({
+    message: `Route not found: ${req.method} ${req.originalUrl}`,
+  });
+});
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  // Multer errors (e.g. file too large)
+  if (err instanceof multer.MulterError) {
+    return res.status(400).json({
+      success: false,
+      message:
+        err.code === "LIMIT_FILE_SIZE"
+          ? "Image must be 5 MB or smaller."
+          : err.message,
+    });
+  }
+
+  // Invalid JSON body
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({
+      message: "Invalid JSON in request body",
+    });
+  }
+
+  // Errors thrown by the upload file filter
+  if (err.message && err.message.startsWith("Only JPG")) {
+    return res.status(400).json({
+      success: false,
+      message: err.message,
+    });
+  }
+
+  console.error("Unhandled error:", err);
+
+  return res.status(500).json({
+    message: "Something went wrong",
   });
 });
 

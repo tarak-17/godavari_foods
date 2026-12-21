@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   FiEdit,
   FiEye,
@@ -15,6 +15,81 @@ const AdminProducts = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
+
+  const navigate = useNavigate();
+
+  const handleUnauthorized = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+
+    navigate("/admin/login");
+  };
+
+  // -----------------------------------------
+  // Delete product
+  // -----------------------------------------
+  const handleDelete = async (product) => {
+    const confirmed = window.confirm(
+      `Delete "${product.name}"? This cannot be undone.`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      handleUnauthorized();
+      return;
+    }
+
+    try {
+      setDeletingId(product.id);
+      setError("");
+      setSuccess("");
+
+      const response = await fetch(
+        `${API_URL}/products/${product.id}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 401 || response.status === 403) {
+        handleUnauthorized();
+        return;
+      }
+
+      if (!response.ok) {
+        // e.g. 409: product has existing orders
+        throw new Error(
+          data?.message || "Failed to delete product."
+        );
+      }
+
+      setProducts((current) =>
+        current.filter((item) => item.id !== product.id)
+      );
+
+      setSuccess(`"${product.name}" was deleted.`);
+    } catch (error) {
+      console.error("Delete product error:", error);
+
+      setError(
+        error.message || "Failed to delete product."
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const fetchProducts = async () => {
     try {
@@ -84,6 +159,13 @@ const AdminProducts = () => {
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
           {error}
+        </div>
+      )}
+
+      {/* Success */}
+      {success && (
+        <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+          {success}
         </div>
       )}
 
@@ -256,14 +338,15 @@ const AdminProducts = () => {
                           <button
                             type="button"
                             title="Delete product"
-                            className="rounded-lg border border-red-100 p-2 text-red-500 transition hover:bg-red-50"
-                            onClick={() =>
-                              alert(
-                                "Delete functionality will be added next."
-                              )
-                            }
+                            disabled={deletingId === product.id}
+                            className="rounded-lg border border-red-100 p-2 text-red-500 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={() => handleDelete(product)}
                           >
-                            <FiTrash2 size={16} />
+                            {deletingId === product.id ? (
+                              <span className="block h-4 w-4 animate-spin rounded-full border-2 border-red-200 border-t-red-500" />
+                            ) : (
+                              <FiTrash2 size={16} />
+                            )}
                           </button>
                         </div>
                       </td>

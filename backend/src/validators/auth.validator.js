@@ -6,8 +6,12 @@ const registerSchema = z.object({
     .min(2, "Name must be at least 2 characters")
     .max(50, "Name must not exceed 50 characters"),
 
+  // Stored and compared in lowercase so "Ravi@x.com" and
+  // "ravi@x.com" are the same account
   email: z
     .string()
+    .trim()
+    .toLowerCase()
     .email("Please provide a valid email"),
 
   password: z
@@ -17,8 +21,12 @@ const registerSchema = z.object({
 });
 
 const loginSchema = z.object({
+  // Stored and compared in lowercase so "Ravi@x.com" and
+  // "ravi@x.com" are the same account
   email: z
     .string()
+    .trim()
+    .toLowerCase()
     .email("Please provide a valid email"),
 
   password: z

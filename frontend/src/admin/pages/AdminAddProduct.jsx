@@ -1,6 +1,6 @@
 
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   FiArrowLeft,
   FiImage,
@@ -43,9 +43,19 @@ const initialVariant = {
   stock: "",
 };
 
+// Product form used for both "Add Product" (/admin/products/new)
+// and "Edit Product" (/admin/products/:id/edit).
 const AdminAddProduct = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+
+  const { id: productId } = useParams();
+  const isEditMode = Boolean(productId);
+
+  // Product as loaded from the server (edit mode only).
+  // Used to work out what changed when saving.
+  const [existingProduct, setExistingProduct] = useState(null);
+  const [productLoading, setProductLoading] = useState(isEditMode);
 
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -99,11 +109,85 @@ const AdminAddProduct = () => {
   }, []);
 
   // -----------------------------------------
+  // Fetch product (edit mode)
+  // -----------------------------------------
+  const loadProduct = useCallback(async () => {
+    if (!productId) {
+      return;
+    }
+
+    try {
+      setProductLoading(true);
+
+      const response = await fetch(`${API_URL}/products/${productId}`);
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data?.message || "Failed to load product.");
+      }
+
+      const product = data?.product;
+
+      const productImages = Array.isArray(product.images)
+        ? product.images
+        : [];
+
+      const primaryImage =
+        productImages.find((item) => item.isPrimary) ||
+        productImages[0];
+
+      setExistingProduct(product);
+
+      setForm({
+        name: product.name || "",
+        slug: product.slug || "",
+        description: product.description || "",
+        price: String(product.price ?? ""),
+        stock: String(product.stock ?? ""),
+        categoryId: String(product.categoryId ?? ""),
+      });
+
+      setImage({
+        url: primaryImage?.url || "",
+        publicId: primaryImage?.publicId || null,
+        altText: primaryImage?.altText || "",
+        isPrimary: true,
+      });
+
+      setImageFile(null);
+      setImagePreview(primaryImage?.url || "");
+
+      const productVariants = Array.isArray(product.variants)
+        ? [...product.variants].sort((a, b) => a.id - b.id)
+        : [];
+
+      setVariants(
+        productVariants.length > 0
+          ? productVariants.map((variant) => ({
+              id: variant.id,
+              quantity: variant.quantity,
+              price: String(variant.price),
+              stock: String(variant.stock),
+            }))
+          : [{ ...initialVariant }]
+      );
+    } catch (err) {
+      setError(err.message || "Failed to load product.");
+    } finally {
+      setProductLoading(false);
+    }
+  }, [productId]);
+
+  useEffect(() => {
+    loadProduct();
+  }, [loadProduct]);
+
+  // -----------------------------------------
   // Cleanup image preview
   // -----------------------------------------
   useEffect(() => {
     return () => {
-      if (imagePreview) {
+      if (imagePreview.startsWith("blob:")) {
         URL.revokeObjectURL(imagePreview);
       }
     };
@@ -146,7 +230,7 @@ const AdminAddProduct = () => {
       return;
     }
 
-    if (imagePreview) {
+    if (imagePreview.startsWith("blob:")) {
       URL.revokeObjectURL(imagePreview);
     }
 
@@ -168,7 +252,7 @@ const AdminAddProduct = () => {
   // Remove image
   // -----------------------------------------
   const handleRemoveImage = () => {
-    if (imagePreview) {
+    if (imagePreview.startsWith("blob:")) {
       URL.revokeObjectURL(imagePreview);
     }
 
@@ -247,10 +331,11 @@ const AdminAddProduct = () => {
   const handleNameChange = (event) => {
     const value = event.target.value;
 
+    // When editing, keep the existing slug so product links don't break.
     setForm((previous) => ({
       ...previous,
       name: value,
-      slug: generateSlug(value),
+      slug: isEditMode ? previous.slug : generateSlug(value),
     }));
   };
 
@@ -276,8 +361,8 @@ const AdminAddProduct = () => {
       return "Product name must be between 2 and 100 characters.";
     }
 
-    if (slug.length < 2 || slug.length > 60) {
-      return "Slug must be between 2 and 60 characters.";
+    if (slug.length < 2 || slug.length > 120) {
+      return "Slug must be between 2 and 120 characters.";
     }
 
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
@@ -327,8 +412,8 @@ const AdminAddProduct = () => {
         return `Variant ${index + 1}: quantity is required.`;
       }
 
-      if (quantity.length > 100) {
-        return `Variant ${index + 1}: quantity must be 100 characters or less.`;
+      if (quantity.length > 30) {
+        return `Variant ${index + 1}: quantity must be 30 characters or less.`;
       }
 
       const normalizedQuantity = quantity.toLowerCase();
@@ -439,12 +524,184 @@ const AdminAddProduct = () => {
         publicId,
       }));
 
+      // The file is now on Cloudinary: if saving fails and the admin
+      // tries again, reuse this upload instead of uploading again.
+      setImageFile(null);
+
       return {
         url: uploadedUrl,
         publicId,
       };
     } finally {
       setImageUploading(false);
+    }
+  };
+
+  // -----------------------------------------
+  // Authenticated JSON request helper
+  // -----------------------------------------
+  const apiRequest = async (path, method, token, body) => {
+    const response = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        Authorization: `Bearer ${token}`,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (response.status === 401 || response.status === 403) {
+      handleUnauthorized();
+
+      throw new Error(
+        data?.message ||
+          "Your admin session has expired. Please login again."
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        data?.message || data?.error || "Request failed."
+      );
+    }
+
+    return data;
+  };
+
+  // -----------------------------------------
+  // Save changes (edit mode)
+  // 1. Update product fields + image
+  // 2. Sync variants (delete / update / create)
+  // -----------------------------------------
+  const saveProductChanges = async (token, uploadedImage) => {
+    const originalImages = existingProduct.images || [];
+
+    const originalPrimary =
+      originalImages.find((item) => item.isPrimary) ||
+      originalImages[0];
+
+    // Keep the product's other images (the form edits only the main one)
+    const otherImages = originalImages
+      .filter((item) => item.id !== originalPrimary?.id)
+      .map((item) => ({
+        url: item.url,
+        publicId: item.publicId || null,
+        altText: item.altText || undefined,
+        isPrimary: false,
+      }));
+
+    const productPayload = {
+      name: form.name.trim(),
+      slug: form.slug.trim(),
+      description: form.description.trim(),
+      price: Number(form.price),
+      stock: Number(form.stock),
+      categoryId: Number(form.categoryId),
+
+      images: [
+        {
+          url: uploadedImage.url,
+          publicId: uploadedImage.publicId || null,
+          altText: image.altText.trim() || form.name.trim(),
+          isPrimary: true,
+        },
+        ...otherImages,
+      ].slice(0, 3),
+    };
+
+    await apiRequest(
+      `/products/${productId}`,
+      "PATCH",
+      token,
+      productPayload
+    );
+
+    // ---------- Variants ----------
+    try {
+      await syncVariants(token);
+    } catch (err) {
+      // Product fields were saved, only variants failed
+      err.productSaved = true;
+      throw err;
+    }
+  };
+
+  const syncVariants = async (token) => {
+    const originalVariants = existingProduct.variants || [];
+
+    const keptVariants = variants.filter((variant) => variant.id);
+    const newVariants = variants.filter((variant) => !variant.id);
+
+    const removedVariantIds = originalVariants
+      .filter(
+        (original) =>
+          !keptVariants.some((variant) => variant.id === original.id)
+      )
+      .map((original) => original.id);
+
+    const changedVariants = keptVariants.filter((variant) => {
+      const original = originalVariants.find(
+        (item) => item.id === variant.id
+      );
+
+      return (
+        !original ||
+        original.quantity !== variant.quantity.trim() ||
+        Number(original.price) !== Number(variant.price) ||
+        Number(original.stock) !== Number(variant.stock)
+      );
+    });
+
+    const deleteRemovedVariants = async () => {
+      for (const variantId of removedVariantIds) {
+        await apiRequest(
+          `/products/${productId}/variants/${variantId}`,
+          "DELETE",
+          token
+        );
+      }
+    };
+
+    // The backend refuses to delete a product's last variant, so if
+    // every old variant was removed, create the new ones first.
+    const removingAllOldVariants =
+      removedVariantIds.length > 0 &&
+      removedVariantIds.length === originalVariants.length;
+
+    if (!removingAllOldVariants) {
+      await deleteRemovedVariants();
+    }
+
+    for (const variant of changedVariants) {
+      await apiRequest(
+        `/products/${productId}/variants/${variant.id}`,
+        "PATCH",
+        token,
+        {
+          quantity: variant.quantity.trim(),
+          price: Number(variant.price),
+          stock: Number(variant.stock),
+        }
+      );
+    }
+
+    for (const variant of newVariants) {
+      await apiRequest(
+        `/products/${productId}/variants`,
+        "POST",
+        token,
+        {
+          quantity: variant.quantity.trim(),
+          price: Number(variant.price),
+          stock: Number(variant.stock),
+        }
+      );
+    }
+
+    if (removingAllOldVariants) {
+      await deleteRemovedVariants();
     }
   };
 
@@ -482,6 +739,32 @@ const AdminAddProduct = () => {
 
       if (!imageUrl) {
         throw new Error("Product image URL is missing.");
+      }
+
+      // Edit mode: update existing product instead of creating one.
+      if (isEditMode) {
+        try {
+          await saveProductChanges(token, {
+            url: imageUrl,
+            publicId: uploadedImage?.publicId || image.publicId || null,
+          });
+        } catch (err) {
+          // Product saved but a variant change failed: reload so the
+          // form shows what is actually in the database.
+          if (err.productSaved) {
+            await loadProduct();
+          }
+
+          throw err;
+        }
+
+        setSuccess("Product updated successfully.");
+
+        setTimeout(() => {
+          navigate(`/admin/products/${productId}`);
+        }, 800);
+
+        return;
       }
 
       // Step 2:
@@ -553,14 +836,39 @@ const AdminAddProduct = () => {
     } catch (err) {
       setError(
         err.message ||
-          "Something went wrong while creating the product."
+          (isEditMode
+            ? "Something went wrong while updating the product."
+            : "Something went wrong while creating the product.")
       );
     } finally {
       setSaving(false);
     }
   };
 
-  const isBusy = saving || imageUploading;
+  const isBusy = saving || imageUploading || productLoading;
+
+  const backPath = isEditMode
+    ? `/admin/products/${productId}`
+    : "/admin/products";
+
+  // Product could not be loaded (e.g. wrong ID)
+  if (isEditMode && !productLoading && !existingProduct) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <p className="text-sm text-red-600">
+          {error || "Product not found."}
+        </p>
+
+        <button
+          type="button"
+          onClick={() => navigate("/admin/products")}
+          className="mt-6 rounded-xl border border-[#E8E3D5] bg-white px-6 py-3 text-sm font-medium transition hover:border-[#C9A227] hover:bg-[#F7F2DF]"
+        >
+          Back to Products
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF9F5] text-[#171717]">
@@ -570,7 +878,7 @@ const AdminAddProduct = () => {
           <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={() => navigate("/admin/products")}
+              onClick={() => navigate(backPath)}
               className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E8E3D5] bg-white text-[#171717] transition hover:border-[#C9A227] hover:text-[#A88416]"
             >
               <FiArrowLeft size={18} />
@@ -582,7 +890,7 @@ const AdminAddProduct = () => {
               </p>
 
               <h1 className="mt-1 text-2xl font-semibold">
-                Add Product
+                {isEditMode ? "Edit Product" : "Add Product"}
               </h1>
             </div>
           </div>
@@ -600,6 +908,13 @@ const AdminAddProduct = () => {
         {success && (
           <div className="mb-6 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
             {success}
+          </div>
+        )}
+
+        {productLoading && (
+          <div className="mb-6 flex items-center gap-3 rounded-xl border border-[#E8E3D5] bg-white px-4 py-3 text-sm text-gray-500">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E8E3D5] border-t-[#C9A227]" />
+            Loading product...
           </div>
         )}
 
@@ -837,7 +1152,7 @@ const AdminAddProduct = () => {
 
                       <div className="border-t border-[#E8E3D5] px-4 py-3">
                         <p className="truncate text-xs text-gray-500">
-                          {imageFile?.name}
+                          {imageFile?.name || "Current image"}
                         </p>
 
                         {imageFile && (
@@ -1076,9 +1391,9 @@ const AdminAddProduct = () => {
 
                 <div className="mt-6 rounded-xl bg-[#F7F2DF] p-4">
                   <p className="text-xs leading-5 text-[#6F5A16]">
-                    Your image will be uploaded to Cloudinary before
-                    the product is created. The Cloudinary URL and
-                    public ID will be saved with the product.
+                    {isEditMode
+                      ? "If you choose a new image, it is uploaded to Cloudinary and the old one is removed when you save. Removing a variant that has been ordered is not allowed."
+                      : "Your image will be uploaded to Cloudinary before the product is created. The Cloudinary URL and public ID will be saved with the product."}
                   </p>
                 </div>
               </div>
@@ -1089,7 +1404,7 @@ const AdminAddProduct = () => {
           <div className="mt-8 flex flex-col-reverse gap-3 border-t border-[#E8E3D5] pt-6 sm:flex-row sm:justify-end">
             <button
               type="button"
-              onClick={() => navigate("/admin/products")}
+              onClick={() => navigate(backPath)}
               disabled={isBusy}
               className="rounded-xl border border-[#E8E3D5] bg-white px-6 py-3 text-sm font-medium transition hover:border-[#C9A227] hover:bg-[#F7F2DF] disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -1105,14 +1420,18 @@ const AdminAddProduct = () => {
                 <>
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
 
-                  {imageUploading
+                  {productLoading
+                    ? "Loading..."
+                    : imageUploading
                     ? "Uploading Image..."
+                    : isEditMode
+                    ? "Saving Changes..."
                     : "Creating Product..."}
                 </>
               ) : (
                 <>
                   <FiSave size={17} />
-                  Create Product
+                  {isEditMode ? "Save Changes" : "Create Product"}
                 </>
               )}
             </button>

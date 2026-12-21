@@ -55,6 +55,9 @@ const createProductSchema = z.object({
       z.object({
         url: z.string().url("Please provide a valid image URL"),
 
+        // Cloudinary public ID (needed later to delete/replace the image)
+        publicId: z.string().trim().nullable().optional(),
+
         altText: z
           .string()
           .max(200, "Alt text must not exceed 200 characters")

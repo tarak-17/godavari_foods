@@ -1,5 +1,8 @@
 const express = require("express");
 const prisma = require("../config/prisma");
+const {
+  cancelOrderInTransaction,
+} = require("../services/order.service");
 
 const {
   authenticate,
@@ -324,15 +327,61 @@ router.patch("/orders/:id/status", async (req, res) => {
       // UPDATE ORDER
       // =====================================
   
-      const updatedOrder = await prisma.order.update({
-        where: {
-          id: orderId,
-        },
-  
-        data: {
-          status,
-        },
+      // Update status and (when cancelling) return stock in one
+      // transaction. The update only applies if the status is still
+      // what we read above, so two admins (or an admin and a
+      // payment) can't change the same order at the same time.
+      const updatedOrder = await prisma.$transaction(async (tx) => {
+        // Cancelling: shared logic (restock + payment -> refund/cancelled)
+        if (status === "CANCELLED") {
+          return cancelOrderInTransaction(tx, orderId, currentStatus);
+        }
+
+        const changed = await tx.order.updateMany({
+          where: {
+            id: orderId,
+            status: currentStatus,
+          },
+          data: {
+            status,
+          },
+        });
+
+        if (changed.count === 0) {
+          return null;
+        }
+
+        // Cash on delivery: money is collected on delivery
+        if (status === "DELIVERED") {
+          await tx.payment.updateMany({
+            where: {
+              orderId,
+              method: "COD",
+              status: "PENDING",
+            },
+            data: {
+              status: "PAID",
+            },
+          });
+        }
+
+        return tx.order.findUnique({
+          where: {
+            id: orderId,
+          },
+          include: {
+            payment: true,
+          },
+        });
       });
+
+      if (!updatedOrder) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "This order was just changed by someone else. Please refresh and try again.",
+        });
+      }
   
       // =====================================
       // RESPONSE MESSAGE
@@ -349,11 +398,17 @@ router.patch("/orders/:id/status", async (req, res) => {
       }
   
       if (status === "DELIVERED") {
-        message = "Order delivered successfully.";
+        message =
+          updatedOrder.payment?.method === "COD"
+            ? "Order delivered. Cash on delivery payment marked as paid."
+            : "Order delivered successfully.";
       }
   
       if (status === "CANCELLED") {
-        message = "Order cancelled successfully.";
+        message =
+          updatedOrder.payment?.status === "REFUND_PENDING"
+            ? "Order cancelled and stock restored. This order was paid - refund the customer from the Razorpay dashboard, then click \"Mark as refunded\"."
+            : "Order cancelled successfully. Stock has been restored.";
       }
   
       // =====================================
@@ -377,6 +432,61 @@ router.patch("/orders/:id/status", async (req, res) => {
       });
     }
   });
+
+// =====================================
+// ADMIN — MARK PAYMENT AS REFUNDED
+// Refunds are done manually in the Razorpay dashboard;
+// this records that it was done.
+// =====================================
+
+router.patch("/orders/:id/refund", async (req, res) => {
+  try {
+    const orderId = Number(req.params.id);
+
+    if (!Number.isInteger(orderId) || orderId < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order ID.",
+      });
+    }
+
+    const updated = await prisma.payment.updateMany({
+      where: {
+        orderId,
+        status: "REFUND_PENDING",
+      },
+      data: {
+        status: "REFUNDED",
+      },
+    });
+
+    if (updated.count === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "This order has no refund pending.",
+      });
+    }
+
+    const payment = await prisma.payment.findUnique({
+      where: {
+        orderId,
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Payment marked as refunded.",
+      data: payment,
+    });
+  } catch (error) {
+    console.error("Admin mark refunded error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to mark payment as refunded.",
+    });
+  }
+});
 
 // =====================================
 // EXPORT ROUTER

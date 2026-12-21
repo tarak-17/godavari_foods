@@ -19,6 +19,8 @@ const AdminOrderDetails = () => {
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [markingRefunded, setMarkingRefunded] = useState(false);
 
   const [selectedStatus, setSelectedStatus] =
     useState("");
@@ -111,6 +113,56 @@ const AdminOrderDetails = () => {
     }
   };
 
+  // Refunds are done by hand in the Razorpay dashboard;
+  // this records that the refund was made.
+  const markAsRefunded = async () => {
+    if (!order) return;
+
+    const confirmed = window.confirm(
+      "Have you refunded this payment in the Razorpay dashboard? This marks the payment as REFUNDED."
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setMarkingRefunded(true);
+      setError("");
+      setSuccess("");
+
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/admin/orders/${order.id}/refund`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Failed to mark as refunded."
+        );
+      }
+
+      setOrder((previousOrder) => ({
+        ...previousOrder,
+        payment: data.data,
+      }));
+
+      setSuccess(data.message || "Payment marked as refunded.");
+    } catch (error) {
+      console.error("Mark refunded error:", error);
+      setError(error.message || "Failed to mark as refunded.");
+    } finally {
+      setMarkingRefunded(false);
+    }
+  };
+
   const updateOrderStatus = async () => {
     if (!order) return;
 
@@ -121,6 +173,7 @@ const AdminOrderDetails = () => {
     try {
       setUpdatingStatus(true);
       setError("");
+      setSuccess("");
 
       const token =
         localStorage.getItem("token");
@@ -154,9 +207,14 @@ const AdminOrderDetails = () => {
         ...previousOrder,
         status: data.data.status,
         updatedAt: data.data.updatedAt,
+        // cancelling/delivering can change the payment status too
+        payment: data.data.payment ?? previousOrder.payment,
       }));
 
       setSelectedStatus(data.data.status);
+
+      // e.g. "Order cancelled ... refund the customer ..."
+      setSuccess(data.message || "Order status updated.");
     } catch (error) {
       console.error(
         "Update order status error:",
@@ -408,6 +466,12 @@ const AdminOrderDetails = () => {
         </div>
       )}
 
+      {success && (
+        <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+          {success}
+        </div>
+      )}
+
 
       {/* ========================================= */}
       {/* CUSTOMER + PAYMENT */}
@@ -506,15 +570,68 @@ const AdminOrderDetails = () => {
             </div>
 
             {order.payment && (
-              <div className="rounded-lg bg-[#FAF9F5] p-4">
+              <div className="space-y-3 rounded-lg bg-[#FAF9F5] p-4 text-sm">
 
-                <p className="text-xs text-gray-400">
-                  Payment ID
-                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-gray-400">Method</span>
+                  <span className="font-medium text-gray-800">
+                    {order.payment.method === "COD"
+                      ? "Cash on Delivery"
+                      : "Online (Razorpay)"}
+                  </span>
+                </div>
 
-                <p className="mt-1 break-all text-sm font-medium text-gray-800">
-                  {order.payment.id || "-"}
-                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-gray-400">Status</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      order.payment.status === "PAID" ||
+                      order.payment.status === "REFUNDED"
+                        ? "bg-green-50 text-green-700"
+                        : order.payment.status === "REFUND_PENDING"
+                        ? "bg-red-50 text-red-600"
+                        : order.payment.status === "CANCELLED"
+                        ? "bg-gray-100 text-gray-600"
+                        : "bg-yellow-50 text-yellow-700"
+                    }`}
+                  >
+                    {order.payment.status === "REFUND_PENDING"
+                      ? "REFUND DUE"
+                      : order.payment.status}
+                  </span>
+                </div>
+
+                {order.payment.transactionId && (
+                  <div>
+                    <p className="text-xs text-gray-400">
+                      Razorpay Payment ID
+                    </p>
+                    <p className="mt-1 break-all font-medium text-gray-800">
+                      {order.payment.transactionId}
+                    </p>
+                  </div>
+                )}
+
+                {order.payment.status === "REFUND_PENDING" && (
+                  <div className="border-t border-[#E8E3D5] pt-3">
+                    <p className="text-xs leading-5 text-red-600">
+                      This order was cancelled after payment. Refund
+                      ₹{Number(order.payment.amount).toLocaleString("en-IN")}{" "}
+                      from the Razorpay dashboard, then mark it here.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={markAsRefunded}
+                      disabled={markingRefunded}
+                      className="mt-3 w-full rounded-lg bg-[#C9A227] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A88416] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {markingRefunded
+                        ? "Saving..."
+                        : "Mark as refunded"}
+                    </button>
+                  </div>
+                )}
 
               </div>
             )}
@@ -553,9 +670,9 @@ const AdminOrderDetails = () => {
               {order.address ? (
                 <>
 
-                  {order.address.name && (
+                  {(order.address.fullName || order.address.name) && (
                     <p className="font-semibold text-gray-900">
-                      {order.address.name}
+                      {order.address.fullName || order.address.name}
                     </p>
                   )}
 

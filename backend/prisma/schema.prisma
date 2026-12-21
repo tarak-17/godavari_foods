@@ -154,6 +154,9 @@ model Order {
   addressId   Int
   status      String   @default("PENDING")
   totalAmount Decimal  @db.Decimal(10, 2)
+  // Customer removed this (cancelled) order from their list.
+  // The order is kept for admin records.
+  hiddenByCustomer Boolean @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -188,9 +191,14 @@ model Payment {
   id            Int      @id @default(autoincrement())
   orderId       Int      @unique
   amount        Decimal  @db.Decimal(10, 2)
+  // RAZORPAY | COD
   method        String
+  // PENDING | PAID | CANCELLED | REFUND_PENDING | REFUNDED
   status        String   @default("PENDING")
   transactionId String?  @unique
+  // Razorpay order created for this payment; a payment is only
+  // accepted if it was made against this exact Razorpay order.
+  razorpayOrderId String? @unique
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

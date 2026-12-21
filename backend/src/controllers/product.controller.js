@@ -1,4 +1,34 @@
 const prisma = require("../config/prisma");
+const cloudinary = require("../config/cloudinary");
+
+// =====================================
+// HELPER: DELETE IMAGES FROM CLOUDINARY
+// Best effort: called only after the database change
+// has succeeded, so a Cloudinary failure never breaks
+// the request. Failures are logged.
+// =====================================
+
+const deleteCloudinaryImages = async (publicIds) => {
+  const ids = [...new Set(publicIds.filter(Boolean))];
+
+  await Promise.all(
+    ids.map(async (publicId) => {
+      try {
+        await cloudinary.uploader.destroy(publicId, {
+          resource_type: "image",
+        });
+      } catch (error) {
+        console.error(
+          `Cloudinary delete failed for ${publicId}:`,
+          error
+        );
+      }
+    })
+  );
+};
+
+// Prisma error code for a foreign key violation
+const FOREIGN_KEY_ERROR = "P2003";
 
 // =====================================
 // CREATE PRODUCT
@@ -618,6 +648,22 @@ const updateProduct = async (req, res) => {
         });
       });
 
+    // ---------------------------------
+    // Remove replaced images from Cloudinary
+    // ---------------------------------
+
+    if (images !== undefined) {
+      const keptPublicIds = new Set(
+        images.map((image) => image.publicId)
+      );
+
+      await deleteCloudinaryImages(
+        existingProduct.images
+          .map((image) => image.publicId)
+          .filter((publicId) => !keptPublicIds.has(publicId))
+      );
+    }
+
     return res.status(200).json({
       message: "Product updated successfully",
       product: updatedProduct,
@@ -659,11 +705,33 @@ const deleteProduct = async (req, res) => {
       where: {
         id: productId,
       },
+
+      include: {
+        images: true,
+      },
     });
 
     if (!product) {
       return res.status(404).json({
         message: "Product not found",
+      });
+    }
+
+    // ---------------------------------
+    // Block delete if product was ordered
+    // (order history must be kept)
+    // ---------------------------------
+
+    const orderItemCount = await prisma.orderItem.count({
+      where: {
+        productId,
+      },
+    });
+
+    if (orderItemCount > 0) {
+      return res.status(409).json({
+        message:
+          "This product has existing orders and cannot be deleted",
       });
     }
 
@@ -677,10 +745,26 @@ const deleteProduct = async (req, res) => {
       },
     });
 
+    // ---------------------------------
+    // Delete its images from Cloudinary
+    // ---------------------------------
+
+    await deleteCloudinaryImages(
+      product.images.map((image) => image.publicId)
+    );
+
     return res.status(200).json({
       message: "Product deleted successfully",
     });
   } catch (error) {
+    // An order was placed between the check and the delete
+    if (error.code === FOREIGN_KEY_ERROR) {
+      return res.status(409).json({
+        message:
+          "This product has existing orders and cannot be deleted",
+      });
+    }
+
     console.error(
       "Delete product error:",
       error
@@ -1101,6 +1185,23 @@ const deleteProductVariant = async (
     }
 
     // ---------------------------------
+    // Block delete if variant was ordered
+    // ---------------------------------
+
+    const variantOrderCount = await prisma.orderItem.count({
+      where: {
+        variantId,
+      },
+    });
+
+    if (variantOrderCount > 0) {
+      return res.status(409).json({
+        message:
+          "This variant has existing orders and cannot be deleted",
+      });
+    }
+
+    // ---------------------------------
     // Delete variant
     // ---------------------------------
 
@@ -1115,6 +1216,13 @@ const deleteProductVariant = async (
         "Product variant deleted successfully",
     });
   } catch (error) {
+    if (error.code === FOREIGN_KEY_ERROR) {
+      return res.status(409).json({
+        message:
+          "This variant has existing orders and cannot be deleted",
+      });
+    }
+
     console.error(
       "Delete product variant error:",
       error

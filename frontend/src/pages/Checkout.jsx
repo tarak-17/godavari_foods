@@ -4,6 +4,8 @@ import {
   FiArrowLeft,
   FiArrowRight,
   FiCheck,
+  FiCreditCard,
+  FiDollarSign,
   FiHome,
   FiLoader,
   FiMapPin,
@@ -24,6 +26,8 @@ const Checkout = () => {
   const [cart, setCart] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState("");
+  // "RAZORPAY" = pay online, "COD" = cash on delivery
+  const [paymentMethod, setPaymentMethod] = useState("RAZORPAY");
   const [loading, setLoading] = useState(true);
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [error, setError] = useState("");
@@ -104,7 +108,8 @@ const Checkout = () => {
 
       const data = await createOrder(
         Number(selectedAddressId),
-        token
+        token,
+        paymentMethod
       );
 
       navigate(`/orders/${data.order.id}`);
@@ -422,6 +427,81 @@ const Checkout = () => {
                 )}
               </section>
 
+              {/* Payment Method */}
+              <section className="rounded-2xl border border-[#E8E3D5] bg-white p-5 shadow-sm sm:p-6">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F7F2DF] text-[#A88416]">
+                    <FiCreditCard />
+                  </div>
+
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-900">
+                      Payment Method
+                    </h2>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                      Choose how you want to pay.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                  {[
+                    {
+                      value: "RAZORPAY",
+                      title: "Pay Online",
+                      description:
+                        "UPI, cards, net banking via Razorpay.",
+                      icon: FiCreditCard,
+                    },
+                    {
+                      value: "COD",
+                      title: "Cash on Delivery",
+                      description:
+                        "Pay in cash when your order arrives.",
+                      icon: FiDollarSign,
+                    },
+                  ].map((option) => {
+                    const isSelected =
+                      paymentMethod === option.value;
+                    const OptionIcon = option.icon;
+
+                    return (
+                      <label
+                        key={option.value}
+                        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-all duration-200 ${
+                          isSelected
+                            ? "border-[#C9A227] bg-[#F7F2DF]/50 shadow-sm"
+                            : "border-[#E8E3D5] bg-white hover:border-[#C9A227]"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          value={option.value}
+                          checked={isSelected}
+                          onChange={(e) =>
+                            setPaymentMethod(e.target.value)
+                          }
+                          className="mt-1 h-4 w-4 accent-[#C9A227]"
+                        />
+
+                        <div>
+                          <p className="flex items-center gap-2 font-semibold text-gray-900">
+                            <OptionIcon className="text-[#A88416]" />
+                            {option.title}
+                          </p>
+
+                          <p className="mt-1 text-sm text-gray-500">
+                            {option.description}
+                          </p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </section>
+
               {/* Order Items */}
               <section className="rounded-2xl border border-[#E8E3D5] bg-white p-5 shadow-sm sm:p-6">
                 <div className="flex items-center gap-3">
@@ -593,7 +673,9 @@ const Checkout = () => {
                         </>
                       ) : (
                         <>
-                          Place Order
+                          {paymentMethod === "COD"
+                            ? "Place Order (Cash on Delivery)"
+                            : "Place Order & Pay Online"}
                           <FiArrowRight />
                         </>
                       )}
