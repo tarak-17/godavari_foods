@@ -16,7 +16,13 @@ const { recordRazorpayPayment } = require("../services/payment.service");
 // Cash-on-delivery orders are never touched (they are CONFIRMED).
 // =====================================
 
-const CHECK_EVERY_MS = 5 * 60 * 1000;
+// How often to look for unpaid orders (UNPAID_ORDER_CHECK_MINUTES,
+// default 5). On a free database that sleeps when idle (e.g. Neon),
+// use 15 so the database can rest between checks.
+const checkEveryMinutes = () => {
+  const value = Number(process.env.UNPAID_ORDER_CHECK_MINUTES);
+  return Number.isFinite(value) && value > 0 ? value : 5;
+};
 
 const timeoutMinutes = () => {
   const value = Number(process.env.UNPAID_ORDER_TIMEOUT_MINUTES);
@@ -150,10 +156,10 @@ const cancelUnpaidOrders = async () => {
 const startUnpaidOrderJob = () => {
   // First run shortly after start-up, then every 5 minutes
   setTimeout(cancelUnpaidOrders, 10 * 1000);
-  setInterval(cancelUnpaidOrders, CHECK_EVERY_MS);
+  setInterval(cancelUnpaidOrders, checkEveryMinutes() * 60 * 1000);
 
   console.log(
-    `⏱  Unpaid online orders will be cancelled after ${timeoutMinutes()} minutes`
+    `⏱  Unpaid online orders will be cancelled after ${timeoutMinutes()} minutes (checked every ${checkEveryMinutes()} min)`
   );
 };
 
