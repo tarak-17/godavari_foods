@@ -41,14 +41,51 @@ const app = express();
 // In production set CORS_ORIGIN to the store's address(es), comma
 // separated, e.g. https://godavari-foods.vercel.app
 // When it is not set (local development) every origin is allowed.
+// Tolerates common copy-paste mistakes: quotes, spaces, a trailing "/"
+// or a page path (https://site.com/login -> https://site.com).
+const normalizeOrigin = (value) => {
+  const cleaned = value.trim().replace(/^["']+|["']+$/g, "").trim();
+
+  if (!cleaned) {
+    return null;
+  }
+
+  try {
+    return new URL(cleaned).origin.toLowerCase();
+  } catch {
+    return cleaned.replace(/\/+$/, "").toLowerCase();
+  }
+};
+
 const allowedOrigins = (process.env.CORS_ORIGIN || "")
   .split(",")
-  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .map(normalizeOrigin)
   .filter(Boolean);
+
+console.log(
+  allowedOrigins.length
+    ? `🌐 CORS allowed origins: ${allowedOrigins.join(", ")}`
+    : "🌐 CORS: CORS_ORIGIN not set, every origin allowed"
+);
 
 app.use(
   cors({
-    origin: allowedOrigins.length ? allowedOrigins : true,
+    origin: (origin, callback) => {
+      // Same-origin requests, curl, Razorpay webhooks: no Origin header
+      if (!origin || !allowedOrigins.length) {
+        return callback(null, true);
+      }
+
+      const allowed = allowedOrigins.includes(origin.toLowerCase());
+
+      if (!allowed) {
+        console.warn(
+          `CORS blocked request from ${origin}. Add it to CORS_ORIGIN to allow it.`
+        );
+      }
+
+      return callback(null, allowed);
+    },
   })
 );
 
