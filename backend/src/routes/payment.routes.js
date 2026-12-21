@@ -5,6 +5,7 @@ const {
     getPaymentByOrderId,
     createRazorpayOrder,
     verifyPayment,
+    razorpayWebhook,
   } = require("../controllers/payment.controller");
 
 const {
@@ -70,5 +71,8 @@ router.get(
     },
     verifyPayment
   );
+
+// Called by Razorpay's servers (no login; checked by signature)
+router.post("/webhook", razorpayWebhook);
 
 module.exports = router;

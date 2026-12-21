@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiEye, FiEyeOff, FiLock, FiMail } from "react-icons/fi";
 
-const API_URL = "http://localhost:5050/api";
+import { API_URL } from "../../config";
 
 const AdminLogin = () => {
   const navigate = useNavigate();

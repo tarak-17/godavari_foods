@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5050/api";
+import { API_URL } from "../config";
 
 // Loads ALL products. The API returns products in pages
 // (max 100 per page), so keep fetching until the last page.

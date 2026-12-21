@@ -16,6 +16,7 @@ import {
 import Navbar from "../components/Navbar";
 
 import { addToCart } from "../services/cartService";
+import { API_URL } from "../config";
 
 const ProductDetails = () => {
   const { id } = useParams();
@@ -48,7 +49,7 @@ const ProductDetails = () => {
         setError("");
 
         const response = await fetch(
-          `http://localhost:5050/api/products/${id}`
+          `${API_URL}/products/${id}`
         );
 
         const data = await response.json();

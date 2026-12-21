@@ -8,6 +8,8 @@ require("dotenv").config();
 
 const prisma = require("./config/prisma");
 
+const { startUnpaidOrderJob } = require("./jobs/cancelUnpaidOrders");
+
 const authRoutes = require("./routes/auth.routes");
 
 const categoryRoutes = require("./routes/category.routes");
@@ -38,7 +40,15 @@ const app = express();
 
 app.use(cors());
 
-app.use(express.json());
+app.use(
+  express.json({
+    // Keep the exact request bytes: the Razorpay webhook signature
+    // is calculated over the raw body.
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 
 // =====================================
 // ROUTES
@@ -140,6 +150,8 @@ async function startServer() {
         `🚀 Server running on http://localhost:${PORT}`
       );
     });
+
+    startUnpaidOrderJob();
 
   } catch (error) {
 

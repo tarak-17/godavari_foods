@@ -1,6 +1,6 @@
 import { notifyCartChanged } from "./cartService";
 
-const API_URL = "http://localhost:5050/api";
+import { API_URL } from "../config";
 
 // paymentMethod: "RAZORPAY" (pay online) or "COD" (cash on delivery)
 export const createOrder = async (

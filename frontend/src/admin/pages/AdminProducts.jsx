@@ -11,7 +11,7 @@ import {
 
 import { getProducts } from "../../services/productService";
 
-const API_URL = "http://localhost:5050/api";
+import { API_URL } from "../../config";
 
 const AdminProducts = () => {
   const [products, setProducts] = useState([]);

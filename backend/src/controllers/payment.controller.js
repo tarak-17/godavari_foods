@@ -1,6 +1,9 @@
 const crypto = require("crypto");
 const prisma = require("../config/prisma");
 const razorpay = require("../config/razorpay");
+const {
+  recordRazorpayPayment,
+} = require("../services/payment.service");
 
 // Create a payment record for an order
 const createPayment = async (req, res) => {
@@ -242,7 +245,12 @@ const verifyPayment = async (req, res) => {
     // Prevent verifying an already completed payment.
     // (CANCELLED is allowed through: the customer may have paid just
     // as the order was cancelled; that is recorded as a refund below.)
-    if (!["PENDING", "CANCELLED"].includes(order.payment.status)) {
+    // (The same payment ID is let through: the Razorpay webhook may
+    // have recorded it a moment before this request arrived.)
+    if (
+      !["PENDING", "CANCELLED"].includes(order.payment.status) &&
+      order.payment.transactionId !== razorpayPaymentId
+    ) {
       return res.status(400).json({
         message: "Payment is already completed",
       });
@@ -283,68 +291,23 @@ const verifyPayment = async (req, res) => {
       });
     }
 
-    // Save payment + confirm order together. The order is only
-    // confirmed if it is still PENDING at this moment (e.g. not
-    // cancelled by an admin in the meantime).
-    const result = await prisma.$transaction(async (tx) => {
-      const confirmed = await tx.order.updateMany({
-        where: {
-          id: order.id,
-          status: "PENDING",
-        },
-        data: {
-          status: "CONFIRMED",
-        },
-      });
+    // Record the payment (shared with the Razorpay webhook)
+    const result = await recordRazorpayPayment(
+      order.payment.id,
+      razorpayPaymentId
+    );
 
-      if (confirmed.count === 0) {
-        return null;
-      }
-
-      const payment = await tx.payment.update({
-        where: {
-          id: order.payment.id,
-        },
-        data: {
-          status: "PAID",
-          transactionId: razorpayPaymentId,
-        },
-      });
-
-      const updatedOrder = await tx.order.findUnique({
-        where: {
-          id: order.id,
-        },
-      });
-
-      return { payment, updatedOrder };
-    });
-
-    if (!result) {
-      // Money was taken by Razorpay but the order is no longer
-      // payable (e.g. cancelled). Record it as needing a refund so
-      // the admin sees it on the order.
-      await prisma.payment.update({
-        where: {
-          id: order.payment.id,
-        },
-        data: {
-          status: "REFUND_PENDING",
-          transactionId: razorpayPaymentId,
-        },
-      });
-
-      console.error(
-        `Payment ${razorpayPaymentId} received for order ${order.id} which is not PENDING - marked REFUND_PENDING`
-      );
-
+    if (result.payment.status !== "PAID") {
+      // REFUND_PENDING: order was cancelled before payment arrived
       return res.status(409).json({
         message:
           "This order can no longer be paid. If money was deducted, it will be refunded - please contact support.",
       });
     }
 
-    const { payment, updatedOrder } = result;
+    // CONFIRMED, or ALREADY_RECORDED by the webhook a moment earlier
+    const payment = result.payment;
+    const updatedOrder = result.order;
 
     return res.status(200).json({
       message: "Payment verified successfully",
@@ -367,9 +330,110 @@ const verifyPayment = async (req, res) => {
   }
 };
 
+// =====================================
+// RAZORPAY WEBHOOK
+// Razorpay calls this directly when a payment succeeds, so the
+// order is confirmed even if the customer closed the browser
+// before the site could verify the payment.
+//
+// Setup (Razorpay Dashboard -> Settings -> Webhooks):
+//   URL:    https://<your-backend>/api/payments/webhook
+//   Secret: same value as RAZORPAY_WEBHOOK_SECRET in .env
+//   Events: payment.captured, order.paid
+// =====================================
+
+const razorpayWebhook = async (req, res) => {
+  try {
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+    if (!secret) {
+      console.error("RAZORPAY_WEBHOOK_SECRET is not set - webhook rejected");
+
+      return res.status(500).json({
+        message: "Webhook not configured",
+      });
+    }
+
+    // 1. Check the request really comes from Razorpay
+    const received = Buffer.from(
+      String(req.headers["x-razorpay-signature"] || "")
+    );
+
+    const expected = Buffer.from(
+      crypto
+        .createHmac("sha256", secret)
+        .update(req.rawBody || "")
+        .digest("hex")
+    );
+
+    if (
+      received.length !== expected.length ||
+      !crypto.timingSafeEqual(received, expected)
+    ) {
+      return res.status(400).json({
+        message: "Invalid signature",
+      });
+    }
+
+    const event = req.body?.event;
+
+    // Only successful payments matter here; acknowledge the rest
+    if (!["payment.captured", "order.paid"].includes(event)) {
+      return res.status(200).json({ status: "ignored" });
+    }
+
+    const entity = req.body?.payload?.payment?.entity;
+
+    if (!entity?.id || !entity?.order_id) {
+      return res.status(200).json({ status: "ignored" });
+    }
+
+    // 2. Find our payment by the Razorpay order it was made against
+    const payment = await prisma.payment.findUnique({
+      where: {
+        razorpayOrderId: entity.order_id,
+      },
+    });
+
+    if (!payment) {
+      console.error(
+        `Webhook: no payment found for Razorpay order ${entity.order_id}`
+      );
+
+      return res.status(200).json({ status: "unknown order" });
+    }
+
+    // 3. Amount must match what we asked for
+    const expectedAmount = Math.round(Number(payment.amount) * 100);
+
+    if (Number(entity.amount) !== expectedAmount) {
+      console.error(
+        `Webhook: amount mismatch for payment ${entity.id} (got ${entity.amount}, expected ${expectedAmount})`
+      );
+
+      return res.status(200).json({ status: "amount mismatch" });
+    }
+
+    // 4. Record it (safe if /verify already did)
+    const result = await recordRazorpayPayment(payment.id, entity.id);
+
+    return res.status(200).json({
+      status: result.outcome,
+    });
+  } catch (error) {
+    console.error("Razorpay webhook error:", error);
+
+    // Non-2xx makes Razorpay retry later
+    return res.status(500).json({
+      message: "Something went wrong",
+    });
+  }
+};
+
 module.exports = {
     createPayment,
     getPaymentByOrderId,
     createRazorpayOrder,
     verifyPayment,
+    razorpayWebhook,
   };

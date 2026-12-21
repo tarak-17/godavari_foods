@@ -11,7 +11,7 @@ import {
   FiShoppingBag,
 } from "react-icons/fi";
 
-const API_URL = "http://localhost:5050/api";
+import { API_URL } from "../../config";
 
 const AdminOrderDetails = () => {
   const { id } = useParams();

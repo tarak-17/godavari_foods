@@ -7,7 +7,7 @@ import {
   FiFolder,
 } from "react-icons/fi";
 
-const API_URL = "http://localhost:5050/api";
+import { API_URL } from "../../config";
 
 const emptyForm = {
   name: "",

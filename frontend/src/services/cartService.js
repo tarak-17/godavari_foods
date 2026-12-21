@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5050/api";
+import { API_URL } from "../config";
 
 // Tells the Navbar to refresh the cart count badge
 export const notifyCartChanged = () => {

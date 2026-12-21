@@ -8,6 +8,7 @@ import {
   FiDollarSign,
   FiArrowUpRight,
 } from "react-icons/fi";
+import { API_URL } from "../../config";
 
 const AdminDashboard = () => {
   const [dashboardData, setDashboardData] = useState({
@@ -31,7 +32,7 @@ const AdminDashboard = () => {
         const token = localStorage.getItem("token");
 
         const response = await fetch(
-          "http://localhost:5050/api/admin/dashboard",
+          `${API_URL}/admin/dashboard`,
           {
             method: "GET",
             headers: {
