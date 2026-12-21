@@ -644,12 +644,16 @@ const Orders = () => {
                   </div>
                 )}
 
-                {/* Waiting for payment, nothing started */}
-                {isPending && !order.payment && (
+                {/* Waiting for online payment */}
+                {isPending &&
+                  !isCashOnDelivery &&
+                  (!order.payment || order.payment.status === "PENDING") && (
                   <div className="mt-4 flex items-start gap-3">
                     <FiClock className="mt-0.5 shrink-0 text-[#C9A227]" />
                     <p className="text-xs leading-5 text-gray-500">
-                      Complete the payment to confirm your order.
+                      Complete the payment to confirm your order. Unpaid
+                      online orders are cancelled automatically after 30
+                      minutes.
                     </p>
                   </div>
                 )}
