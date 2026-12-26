@@ -1,3 +1,4 @@
+import { useFestival } from "../festival/context";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -87,6 +88,7 @@ const Orders = () => {
   const navigate = useNavigate();
 
   const [order, setOrder] = useState(null);
+  const { celebrate } = useFestival();
   const [loading, setLoading] = useState(true);
   const [creatingPayment, setCreatingPayment] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -144,7 +146,10 @@ const Orders = () => {
     }
   };
 
-  const handlePaymentSuccess = (updatedOrder) => {
+  const handlePaymentSuccess = (updatedOrder, verifiedPayment) => {
+    if (verifiedPayment?.status === "PAID" && updatedOrder?.id === order.id) {
+      celebrate(updatedOrder, false);
+    }
     setOrder((previousOrder) => ({
       ...previousOrder,
       ...updatedOrder,

@@ -1,3 +1,5 @@
+import { HomeKites } from "../festival/Breeze";
+import { Hero, Actor } from "../festival/Festival";
 import { Link } from "react-router-dom";
 import {
   FiArrowRight,
@@ -13,6 +15,7 @@ const Home = () => {
   return (
     <>
       <Navbar />
+      <HomeKites />
 
       <main className="bg-white text-black">
 
@@ -102,6 +105,7 @@ const Home = () => {
 
                 <div className="flex h-full items-center justify-center rounded-[1.5rem] bg-[#F7F2DF]">
 
+                  <Hero>
                   {/* Temporary visual area */}
                   <div className="px-8 text-center">
 
@@ -123,6 +127,7 @@ const Home = () => {
                     </p>
 
                   </div>
+                  </Hero>
                 </div>
               </div>
 
@@ -156,11 +161,12 @@ const Home = () => {
 
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 
-            <div className="mx-auto max-w-2xl text-center">
+            <div className="sf-category mx-auto max-w-2xl text-center">
 
               <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#A88416]">
                 Explore Our Collection
               </p>
+              <Actor kind="lady" />
 
               <h2 className="mt-3 text-3xl font-bold tracking-tight text-gray-950 sm:text-4xl">
                 Our Categories
@@ -263,6 +269,7 @@ const Home = () => {
                 <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#A88416]">
                   Why Godavari Foods
                 </p>
+                <Actor kind="birds" />
 
                 <h2 className="mt-3 text-3xl font-bold tracking-tight text-gray-950 sm:text-4xl">
                   Bringing the taste of tradition to your home.

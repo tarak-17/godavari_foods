@@ -1,3 +1,4 @@
+import { Actor } from "../festival/Festival";
 import { useEffect, useMemo, useState } from "react";
 
 import Navbar from "../components/Navbar";
@@ -297,6 +298,7 @@ const Products = () => {
 
               </div>
 
+              <Actor kind="birds" />
               {/* PRODUCT COUNT */}
 
               <div className="flex items-center gap-2 text-sm text-gray-500">
