@@ -1,3 +1,6 @@
+import { Thoranalu } from "../festival/Breeze";
+import { useFestival } from "../festival/context";
+import { Switch, Wagon } from "../festival/Festival";
 import { useEffect, useState } from "react";
 
 import {
@@ -21,6 +24,9 @@ import { getCart } from "../services/cartService";
 
 const Navbar = () => {
   const navigate = useNavigate();
+  const { enabled, enterCart } = useFestival();
+  const [photos, setPhotos] = useState([]);
+  const journey = (event) => enterCart(event, token ? photos : []);
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
@@ -58,6 +64,7 @@ const Navbar = () => {
       const data = await getCart(currentToken);
 
       const items = data.cart?.items || [];
+      setPhotos(items.map(({product}) => product?.images?.find(image=>image.isPrimary)?.url || product?.images?.[0]?.url).filter(Boolean));
 
       const totalItems = items.reduce(
         (total, item) =>
@@ -198,7 +205,7 @@ const Navbar = () => {
 
       <nav className="sticky top-0 z-50 hidden border-b border-[#E8E3D5] bg-white/95 backdrop-blur-md md:block">
 
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div className="relative mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
 
           {/* LOGO */}
 
@@ -222,6 +229,8 @@ const Navbar = () => {
               </span>
             </div>
           </Link>
+
+          <Thoranalu />
 
           {/* DESKTOP LINKS */}
 
@@ -261,9 +270,10 @@ const Navbar = () => {
 
             <Link
               to="/cart"
-              className=" relative flex h-10 w-10 items-center justify-center rounded-full border border-[#E8E3D5] text-gray-700 transition hover:border-[#C9A227] hover:text-[#C9A227]"
+              data-sf-cart="" aria-label={`Cart, ${cartCount} items`} onClick={journey}
+              className={`relative flex h-10 ${enabled ? "w-auto" : "w-10"} items-center justify-center rounded-full border border-[#E8E3D5] text-gray-700 transition hover:border-[#C9A227] hover:text-[#C9A227]`}
             >
-              <FiShoppingCart />
+              {enabled ? <Wagon photos={token ? photos : undefined} /> : <FiShoppingCart />}
 
               {cartCount > 0 && (
                 <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#C9A227] px-1 text-[10px] font-bold text-white">
@@ -274,7 +284,8 @@ const Navbar = () => {
               )}
             </Link>
 
-            {/* PROFILE */}
+            <Switch />
+          {/* PROFILE */}
 
             {token ? (
               <button
@@ -337,6 +348,8 @@ const Navbar = () => {
           </div>
         </Link>
 
+        <Thoranalu />
+
         {/* TOP RIGHT */}
 
         <div className="flex items-center gap-3">
@@ -358,6 +371,7 @@ const Navbar = () => {
             )}
           </Link> */}
 
+          <Switch />
           {/* PROFILE */}
 
           {token ? (
@@ -457,18 +471,19 @@ const Navbar = () => {
 
           <NavLink
             to="/cart"
+            data-sf-cart="" onClick={journey}
             className={mobileNavClass}
           >
             {({ isActive }) => (
               <div className="relative flex flex-col items-center">
 
-                <FiShoppingCart
+                {enabled ? <Wagon photos={token ? photos : undefined} /> : (<FiShoppingCart
                   className={`text-xl ${
                     isActive
                       ? "stroke-[2.5]"
                       : "stroke-[1.5]"
                   }`}
-                />
+                />)}
 
                 {cartCount > 0 && (
                   <span className="absolute -right-3 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C9A227] px-1 text-[8px] font-bold text-white">
@@ -618,9 +633,10 @@ const Navbar = () => {
               </button>
 
               <button
-                onClick={() => {
+                onClick={(event) => {
                   setIsProfileOpen(false);
-                  navigate("/cart");
+                  journey(event);
+                  if (!event.defaultPrevented) navigate("/cart");
                 }}
                 className="flex w-full items-center gap-4 rounded-xl px-4 py-3 text-left text-sm font-medium text-gray-700 transition hover:bg-[#FAF8F0] hover:text-[#A88416]"
               >

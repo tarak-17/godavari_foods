@@ -1,3 +1,4 @@
+import { useFestival } from "../festival/context";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
@@ -20,6 +21,7 @@ import { API_URL } from "../config";
 
 const ProductDetails = () => {
   const { id } = useParams();
+  const { added } = useFestival();
 
   const [product, setProduct] = useState(null);
 
@@ -91,7 +93,8 @@ const ProductDetails = () => {
 
   // ================= ADD TO CART =================
 
-  const handleAddToCart = async () => {
+  const handleAddToCart = async (event) => {
+    const origin = event.currentTarget.getBoundingClientRect();
     if (!token) {
       setError(
         "Please login before adding products to cart."
@@ -125,6 +128,7 @@ const ProductDetails = () => {
       setMessage(
         "Product added to cart successfully!"
       );
+      added(currentImage?.url, origin);
     } catch (error) {
       console.error(
         "Add to cart error:",

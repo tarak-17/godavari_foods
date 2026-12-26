@@ -64,7 +64,7 @@ const RazorpayCheckout = ({
               token
             );
 
-            onPaymentSuccess(result.order);
+            onPaymentSuccess(result.order, result.payment);
           } catch (error) {
             console.error(
               "Payment verification error:",

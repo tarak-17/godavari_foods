@@ -1,3 +1,4 @@
+import { Actor } from "../festival/Festival";
 import { Link } from "react-router-dom";
 import {
   FiArrowRight,
@@ -40,6 +41,7 @@ const Footer = () => {
               Explore Foods
               <FiArrowRight />
             </Link>
+            <Actor kind="fire" />
           </div>
 
           {/* Quick Links */}

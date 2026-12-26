@@ -1,3 +1,5 @@
+import { useFestival } from "../festival/context";
+import { Ornament } from "../festival/Festival";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -22,6 +24,7 @@ import { createOrder } from "../services/orderService";
 
 const Checkout = () => {
   const navigate = useNavigate();
+  const { celebrate } = useFestival();
 
   const [cart, setCart] = useState(null);
   const [addresses, setAddresses] = useState([]);
@@ -113,6 +116,7 @@ const Checkout = () => {
       );
 
       navigate(`/orders/${data.order.id}`);
+      if (paymentMethod === "COD" && data.order.payment?.method === "COD") celebrate(data.order, true);
     } catch (error) {
       console.error("Create order error:", error);
       setError(error.message);
@@ -443,6 +447,7 @@ const Checkout = () => {
                       Choose how you want to pay.
                     </p>
                   </div>
+                  <Ornament scene="checkout" />
                 </div>
 
                 <div className="mt-6 grid gap-4 sm:grid-cols-2">
